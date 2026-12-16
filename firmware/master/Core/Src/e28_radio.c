@@ -50,8 +50,21 @@
 
 /* Bench testing: two boards on one desk, each with 27 dB of PA gain. At full
    power the receiver front end saturates and performance gets *worse*, which
-   is a genuinely confusing failure. Raise this only for range testing. */
+   is a genuinely confusing failure. For the car use E28_TX_POWER_RACE_DBM
+   (same value, but it assumes the attenuators; see e28.h). Overridable from
+   the build (-DRADIO_TX_POWER_DBM=...) so a power sweep needs no source edit;
+   the value in use is reported as stats field radio.tx_power. */
+#ifndef RADIO_TX_POWER_DBM
 #define RADIO_TX_POWER_DBM          E28_TX_POWER_BENCH_DBM
+#endif
+
+/* High-sensitivity receive mode (RxGain bits 7:6 = 3): up to 3 dB better
+   noise figure for ~700 uA. 1 = on (the shipped setting). Set to 0 from the
+   build only for the A/B comparison; the mode the chip actually ended up in
+   is read back and reported as stats field radio.rx_gain (3 = on, 0 = off). */
+#ifndef RADIO_RX_HIGH_SENSITIVITY
+#define RADIO_RX_HIGH_SENSITIVITY   1
+#endif
 
 /* While transmitting, pause and listen every this many frames. Zero disables
    it, which is the default: a transmitting station is deaf, so this only
@@ -80,6 +93,7 @@ static uint32_t rx_count;
 static uint32_t crc_error_count;
 static volatile int8_t  last_rssi;
 static volatile uint16_t last_irq;
+static volatile uint8_t rx_gain_mode = 0xFFU;   /* 0xFF = never read back */
 
 static uint8_t rx_buffer[E28_MAX_PAYLOAD];
 static volatile uint8_t rx_len;
@@ -245,6 +259,23 @@ bool E28_Radio_Config(void)
   params[0] = E28_REG_MODE_LDO;
   if (!E28_WriteCommand(E28_CMD_SET_REGULATORMODE, params, 1U)) { return false; }
 
+  /* Receiver gain regime, read-modify-write (the other RxGain bits are not
+     ours). Read back afterwards: the stats report what the chip holds, not
+     what was asked for. A mismatch is not fatal -- the link works in either
+     mode -- it just shows up as radio.rx_gain != the build setting. */
+  {
+    uint8_t gain = 0U;
+    if (!E28_ReadRegister(E28_REG_RXGAIN, &gain, 1U)) { return false; }
+#if RADIO_RX_HIGH_SENSITIVITY
+    gain = (uint8_t)(gain | E28_RXGAIN_HIGH_SENS_MASK);
+#else
+    gain = (uint8_t)(gain & (uint8_t)~E28_RXGAIN_HIGH_SENS_MASK);
+#endif
+    if (!E28_WriteRegister(E28_REG_RXGAIN, &gain, 1U)) { return false; }
+    if (!E28_ReadRegister(E28_REG_RXGAIN, &gain, 1U)) { return false; }
+    rx_gain_mode = (uint8_t)((gain & E28_RXGAIN_HIGH_SENS_MASK) >> E28_RXGAIN_HIGH_SENS_SHIFT);
+  }
+
   /* Packet type MUST come first: it decides how the chip interprets every
      modulation and packet parameter byte that follows, and it also remaps the
      sync word registers. Setting it later silently invalidates everything. */
@@ -268,7 +299,7 @@ bool E28_Radio_Config(void)
   params[1] = RADIO_SYNCWORD_LEN;
   params[2] = RADIO_SYNCWORD_MATCH;
   params[3] = RADIO_HEADER_TYPE;
-  params[4] = E28_MAX_PAYLOAD;    /* ignored in variable-length mode */
+  params[4] = E28_MAX_PAYLOAD;    /* RX: longest packet accepted (DECISIONS R9) */
   params[5] = RADIO_CRC_LEN;
   params[6] = RADIO_WHITENING;
   if (!E28_WriteCommand(E28_CMD_SET_PACKETPARAMS, params, 7U)) { return false; }
@@ -541,6 +572,8 @@ uint32_t E28_Radio_GetTxCount(void)        { return tx_count; }
 uint32_t E28_Radio_GetRxCount(void)        { return rx_count; }
 uint32_t E28_Radio_GetCrcErrorCount(void)  { return crc_error_count; }
 int8_t   E28_Radio_GetLastRssi(void)       { return last_rssi; }
+int32_t  E28_Radio_GetTxPowerDbm(void)     { return (int32_t)RADIO_TX_POWER_DBM; }
+uint32_t E28_Radio_GetRxGainMode(void)     { return rx_gain_mode; }
 uint16_t E28_Radio_GetLastIrq(void)        { return last_irq; }
 
 /* ---- DIO1 interrupt ------------------------------------------------------- */

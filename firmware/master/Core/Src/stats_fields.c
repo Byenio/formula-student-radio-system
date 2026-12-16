@@ -44,6 +44,8 @@
   X(U32, "radio.tx_wrong_irq",    E28_Radio_GetTxWrongIrq())                   \
   X(U32, "radio.configured",      E28_Radio_IsConfigured())                    \
   X(U32, "radio.rx_armed",        E28_Radio_IsRxArmed())                       \
+  X(I32, "radio.tx_power",        E28_Radio_GetTxPowerDbm())                   \
+  X(U32, "radio.rx_gain",         E28_Radio_GetRxGainMode())                   \
   /* scheduler: what went on air, and what voice gave way to telemetry */      \
   X(U32, "sched.telem_sent",      E28_Radio_GetTelemSent())                    \
   X(U32, "sched.telem_aggr",      E28_Radio_GetTelemAggregated())              \

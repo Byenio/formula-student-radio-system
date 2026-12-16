@@ -554,13 +554,19 @@ static void MX_USART1_UART_Init(void)
      antiphase, which produces the same polarity a real RS-485 driver does.
      The received signal is therefore an ordinary UART.
 
-     Baud: the bench source is a bit-banged transmitter on the Nucleo, which
-     cannot run at the real link's 1 Mbaud -- measured, every byte failed with
-     a noise error while the idle line between frames stayed clean. It runs
-     at RS485_BENCH_BAUD instead, and this end follows. The car build keeps
-     CubeMX's 1 Mbaud, untouched. */
+     Baud: RS485_BENCH_BAUD, matching the Nucleo's bit-banged transmitter
+     (BB_DIFF_BAUD). The bench was moved off 1 Mbaud when every byte failed
+     with a noise error, but that was measured on the PD6 wiring fault, so
+     whether the bit-banger can do 1 Mbaud is untested (BACKLOG). The car
+     build keeps CubeMX's 1 Mbaud, untouched.
+
+     SWAP_INIT must stay in this mask: the PCB has R/D swapped onto PA9/PA10,
+     and this second HAL_UART_Init re-applies only the features listed here.
+     (Without it the swap survived only because UART_SetConfig happens not to
+     touch CR2.SWAP.) huart1.AdvancedInit.Swap is still ENABLE from above. */
   huart1.Init.BaudRate                    = RS485_BENCH_BAUD;
-  huart1.AdvancedInit.AdvFeatureInit      = UART_ADVFEATURE_RXOVERRUNDISABLE_INIT
+  huart1.AdvancedInit.AdvFeatureInit      = UART_ADVFEATURE_SWAP_INIT
+                                          | UART_ADVFEATURE_RXOVERRUNDISABLE_INIT
                                           | UART_ADVFEATURE_DMADISABLEONERROR_INIT;
   huart1.AdvancedInit.OverrunDisable      = UART_ADVFEATURE_OVERRUN_DISABLE;
   huart1.AdvancedInit.DMADisableonRxError = UART_ADVFEATURE_DMA_ENABLEONRXERROR;

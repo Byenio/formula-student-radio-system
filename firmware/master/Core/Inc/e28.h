@@ -78,6 +78,15 @@ extern "C" {
 #define E28_TX_POWER_NOMINAL_DBM    (0)     /* ~27 dBm out of the module   */
 #define E28_TX_POWER_BENCH_DBM      (-18)   /* two boards on one desk      */
 
+/* Race setting: target <= 10 dBm e.i.r.p. (EN 300 328, below the threshold for
+   the duty-cycle / medium-utilisation rules). The die minimum is -18 dBm, and
+   nothing here can measure the PA's gain at that drive level, so the margin
+   comes from hardware: this value ASSUMES a 10 dB SMA attenuator in front of
+   each antenna. Without it, the output is an estimated 11-17 dBm e.i.r.p.
+   (not measured; DECISIONS R14). Same number as BENCH on purpose: the
+   difference is the attenuator, which firmware cannot see. */
+#define E28_TX_POWER_RACE_DBM       (-18)
+
 /* PA ramp times (second SetTxParams byte). Slower ramps mean less spectral
    splatter; 20 us is the conservative default. */
 #define E28_RAMP_02_US              0x00U
@@ -92,6 +101,14 @@ extern "C" {
 /* A safely writable/readable register: SyncWord 1 base address.
    Used as a scratch location by the self-test. */
 #define E28_REG_SYNCWORD1_BASE      0x09CEU
+
+/* RxGain: bits 7:6 select the LNA gain regime. 0 = low-power mode (reset
+   default), 3 = high-sensitivity mode: up to 3 dB better noise figure for
+   about 700 uA (SX1280 datasheet Rev 3.3, section 4.2.1 and Table 13-1). The
+   other bits must be preserved, so it is always read-modify-write. */
+#define E28_REG_RXGAIN              0x0891U
+#define E28_RXGAIN_HIGH_SENS_MASK   0xC0U
+#define E28_RXGAIN_HIGH_SENS_SHIFT  6U
 
 /* ---- Self-test result ---------------------------------------------------- */
 typedef enum

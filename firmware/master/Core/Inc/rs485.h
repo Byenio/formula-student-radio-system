@@ -72,9 +72,10 @@ extern "C" {
 #endif
 
 /* Bench link baud. The real VCU link is 1 Mbaud (CubeMX's setting for
-   USART1); the bench fixture's bit-banged transmitter is not fast enough for
-   that, so with RS485_BENCH_TEST = 1 the master listens at this rate instead.
-   Must equal BB_DIFF_BAUD in the telemetry sim's bb_diff.h.
+   USART1); with RS485_BENCH_TEST = 1 the master listens at this rate instead.
+   It was lowered when 1 Mbaud failed on the bench, but that failure was the
+   PD6 wiring fault, so the bit-banged transmitter has never been re-tested at
+   1 Mbaud (BACKLOG). Must equal BB_DIFF_BAUD in the telemetry sim's bb_diff.h.
 
    Bench measurements are therefore taken at a slower wire rate than the car:
    a 45-byte telemetry frame spends ~3.9 ms on the wire instead of ~0.45 ms.

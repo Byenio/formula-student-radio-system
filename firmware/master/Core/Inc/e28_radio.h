@@ -153,6 +153,11 @@ uint32_t E28_Radio_GetTxCount(void);
 uint32_t E28_Radio_GetRxCount(void);
 uint32_t E28_Radio_GetCrcErrorCount(void);
 int8_t   E28_Radio_GetLastRssi(void);      /*!< dBm, negative              */
+int32_t  E28_Radio_GetTxPowerDbm(void);    /*!< SX1281 die setting, dBm --
+                                                not the module's output     */
+uint32_t E28_Radio_GetRxGainMode(void);    /*!< RxGain[7:6] read back:
+                                                3 high-sens, 0 low-power,
+                                                255 never read              */
 uint16_t E28_Radio_GetLastIrq(void);
 uint32_t E28_Radio_GetDio1Count(void); /*!< DIO1 interrupts seen         */
 uint32_t E28_Radio_GetTxTimeouts(void); /*!< blocking sends with no DIO1   */

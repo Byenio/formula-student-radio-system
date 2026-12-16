@@ -96,6 +96,20 @@ message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 option(FW_STATS "Build the statistics and instrumentation layer" ON)
 message(STATUS "Statistics layer: ${FW_STATS}")
 
+# --- Experiment defines -------------------------------------------------------
+# Extra preprocessor defines for one-off experiment builds, as a ;-list. Never
+# pass them through CMAKE_C_FLAGS: the toolchain file sets the CPU flags via
+# CMAKE_C_FLAGS_INIT, and a user-set CMAKE_C_FLAGS silently replaces them.
+#     cmake --preset RelWithDebInfo -B build/hs_off -DFW_DEFS="RADIO_RX_HIGH_SENSITIVITY=0"
+#     cmake --preset RelWithDebInfo -B build/p12 -DFW_DEFS="RADIO_TX_POWER_DBM=-12"
+# The radio ones are visible at runtime (stats radio.tx_power, radio.rx_gain);
+# the commit hash in the schema does not change, so name the run accordingly.
+set(FW_DEFS "" CACHE STRING "Extra compile definitions for experiment builds (;-list)")
+if(FW_DEFS)
+  message(WARNING "Experiment defines: ${FW_DEFS} -- not the default build")
+  add_compile_definitions(${FW_DEFS})
+endif()
+
 # --- Compile options ----------------------------------------------------------
 add_compile_options(
         # One section per function and per variable, so --gc-sections at link

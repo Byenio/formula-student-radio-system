@@ -31,8 +31,10 @@ void CanBus_Init(void)
   FDCAN_FilterTypeDef filter;
 
   /* Wake the TCAN3414. Both pins are active high, so driving them low puts the
-     transceiver in normal mode; they idle high on their pull-ups otherwise,
-     which would leave the bus silent and look exactly like a wiring fault. */
+     transceiver in normal mode. STB has an internal pull-up and would idle in
+     standby, leaving the bus silent in a way that looks exactly like a wiring
+     fault; SHDN has an internal pull-down. Both are driven, not left to the
+     pulls (TCAN3414 datasheet, pin functions). */
   HAL_GPIO_WritePin(CAN_SHDN_GPIO_Port, CAN_SHDN_Pin, GPIO_PIN_RESET);
   HAL_GPIO_WritePin(CAN_STB_GPIO_Port,  CAN_STB_Pin,  GPIO_PIN_RESET);
 
