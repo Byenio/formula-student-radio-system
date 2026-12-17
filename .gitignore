@@ -67,3 +67,4 @@ sw06_canapka/
 *.md
 !README.md
 docs/
+__pycache__/
