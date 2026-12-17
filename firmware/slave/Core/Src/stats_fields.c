@@ -40,6 +40,7 @@
   X(U32, "radio.configured",      E28_Radio_IsConfigured())                    \
   X(I32, "radio.tx_power",        E28_Radio_GetTxPowerDbm())                   \
   X(U32, "radio.rx_gain",         E28_Radio_GetRxGainMode())                   \
+  X(U32, "radio.phy",             E28_Radio_GetPacketType())                   \
   X(U32, "radio.rx_armed",        E28_Radio_IsRxArmed())                       \
   /* relay between air and USB */                                              \
   X(U32, "relay.to_usb",          E28_Radio_GetUsbForwarded())                 \

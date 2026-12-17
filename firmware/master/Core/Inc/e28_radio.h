@@ -80,6 +80,38 @@ extern "C" {
 #define E28_WHITENING_ON            0x00U
 #define E28_WHITENING_OFF           0x08U
 
+/* ---- FLRC modulation and packet parameters ---------------------------------
+   SX1280 datasheet Rev 3.3, section 14.3, Tables 14-31 to 14-42. Where a value
+   differs from the GFSK token of the same name it gets its own constant here,
+   because reusing the GFSK one compiles, links and silently configures
+   something else:
+     - CRC: FLRC 2 bytes is 0x10; 0x20 (GFSK "2 bytes") means 3 bytes in FLRC.
+     - Sync word length: FLRC has only "off" or 32 bits (0x04).
+     - Sync word register: SyncWord1 starts at 0x09CF, not 0x09CE.
+   Preamble length (Table 14-34), sync match, header type and whitening share
+   the GFSK encodings and the constants above. */
+#define E28_FLRC_BR_1_300_BW_1_2    0x45U
+#define E28_FLRC_BR_1_000_BW_1_2    0x69U
+#define E28_FLRC_BR_0_650_BW_0_6    0x86U
+#define E28_FLRC_BR_0_520_BW_0_6    0xAAU
+#define E28_FLRC_BR_0_325_BW_0_3    0xC7U
+#define E28_FLRC_BR_0_260_BW_0_3    0xEBU
+
+#define E28_FLRC_CR_1_2             0x00U
+#define E28_FLRC_CR_3_4             0x02U
+#define E28_FLRC_CR_1_1             0x04U
+
+#define E28_FLRC_SYNCWORD_OFF       0x00U
+#define E28_FLRC_SYNCWORD_LEN_P32S  0x04U   /* 21-bit preamble + 32-bit sync */
+
+#define E28_FLRC_CRC_OFF            0x00U
+#define E28_FLRC_CRC_2_BYTES        0x10U
+#define E28_FLRC_CRC_3_BYTES        0x20U
+#define E28_FLRC_CRC_4_BYTES        0x30U
+
+#define E28_FLRC_MIN_PAYLOAD        6U      /* Table 14-38 */
+#define E28_FLRC_MAX_PAYLOAD        127U
+
 /* ---- IRQ flags ------------------------------------------------------------ */
 #define E28_IRQ_NONE                0x0000U
 #define E28_IRQ_TX_DONE             0x0001U
@@ -102,7 +134,8 @@ extern "C" {
 #define E28_REG_MODE_DCDC           0x01U
 
 /* ---- Registers ------------------------------------------------------------ */
-#define E28_REG_SYNCWORD1           0x09CEU
+#define E28_REG_SYNCWORD1           0x09CEU   /* GFSK: 5 bytes from here */
+#define E28_REG_FLRC_SYNCWORD1      0x09CFU   /* FLRC: 4 bytes from here */
 #define E28_REG_FIRMWARE_VERSION    0x0153U
 
 /* ---- Channel plan ---------------------------------------------------------
@@ -115,7 +148,8 @@ extern "C" {
 #define E28_CHANNEL_2_HZ            2452000000UL
 #define E28_CHANNEL_3_HZ            2478000000UL
 
-/* Largest payload the SX1281 will carry in one packet. */
+/* Largest payload the SX1281 will carry in one packet, in any packet type.
+   Buffers are sized by this; the limit of the PHY in use is in e28_radio.c. */
 #define E28_MAX_PAYLOAD             255U
 
 /* ---- API ------------------------------------------------------------------ */
@@ -157,6 +191,9 @@ int32_t  E28_Radio_GetTxPowerDbm(void);    /*!< SX1281 die setting, dBm --
                                                 not the module's output     */
 uint32_t E28_Radio_GetRxGainMode(void);    /*!< RxGain[7:6] read back:
                                                 3 high-sens, 0 low-power,
+                                                255 never read              */
+uint32_t E28_Radio_GetPacketType(void);  /*!< GetPacketType read back after
+                                                config: 0 GFSK, 3 FLRC,
                                                 255 never read              */
 uint16_t E28_Radio_GetLastIrq(void);
 uint32_t E28_Radio_GetDio1Count(void); /*!< DIO1 interrupts seen         */

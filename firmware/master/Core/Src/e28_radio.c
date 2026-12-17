@@ -27,17 +27,21 @@
 #endif
 
 /* ---- Configuration choices ------------------------------------------------
-   GFSK at 1 Mb/s with 1.2 MHz bandwidth. Chosen over FLRC for the first link
-   because it has the fewest parameters that can be wrong -- when a packet
-   fails to arrive, the suspect list should be short. FLRC buys several dB of
-   sensitivity and is the right long-term answer once this is proven; the
-   switch is a packet type plus new modulation and packet params.
+   The PHY is chosen at build time by RADIO_PHY (link_proto.h); everything
+   that differs between the two lives in this block. */
+#if RADIO_PHY == RADIO_PHY_GFSK
 
-   At 1 Mb/s a 10 ms voice frame occupies roughly 760 us of air time, about
-   7.6% duty cycle, leaving the channel overwhelmingly free for telemetry. */
-#define RADIO_BITRATE_BW            E28_GFSK_BR_1_000_BW_1_2
-#define RADIO_MOD_INDEX             E28_GFSK_MOD_IND_1_00
-#define RADIO_MOD_SHAPING           E28_MOD_SHAPING_BT_0_5
+/* GFSK at 1 Mb/s with 1.2 MHz bandwidth: the first link, chosen because it
+   has the fewest parameters that can be wrong -- when a packet fails to
+   arrive, the suspect list should be short.
+
+   An 84-byte voice packet is 768 bits, 0.77 ms on air (radio.airtime measures
+   ~0.98 ms including the send overhead), about 8% of the channel at 100
+   frames/s. */
+#define RADIO_PACKET_TYPE           E28_PACKET_TYPE_GFSK
+#define RADIO_MOD_PARAM1            E28_GFSK_BR_1_000_BW_1_2  /* bit rate + BW */
+#define RADIO_MOD_PARAM2            E28_GFSK_MOD_IND_1_00     /* mod index     */
+#define RADIO_MOD_PARAM3            E28_MOD_SHAPING_BT_0_5    /* BT            */
 
 #define RADIO_PREAMBLE              E28_PREAMBLE_32_BITS
 #define RADIO_SYNCWORD_LEN          E28_SYNCWORD_LEN_5_BYTE
@@ -45,6 +49,40 @@
 #define RADIO_HEADER_TYPE           E28_PACKET_VARIABLE_LENGTH
 #define RADIO_CRC_LEN               E28_CRC_2_BYTES
 #define RADIO_WHITENING             E28_WHITENING_ON
+
+#define RADIO_SYNCWORD_REG          E28_REG_SYNCWORD1
+#define RADIO_MAX_PAYLOAD           E28_MAX_PAYLOAD
+
+#else   /* RADIO_PHY_FLRC */
+
+/* FLRC at 650 kb/s raw, 0.6 MHz bandwidth, coding rate 3/4 (0.488 Mb/s
+   effective): -103 dBm at PER 1% against -88 for the GFSK above (datasheet
+   Table 6-5), the largest sensitivity step that still carries voice.
+
+   Cost: ~2x airtime. An 84-byte voice packet is 85 uncoded bits (32 AGC
+   preamble + 21 preamble + 32 sync) plus ceil((16 header + 672 + 16 CRC +
+   6 tail) * 4/3) = 947 coded bits, 1032 bits = 1.59 ms (section 7.3.4), about
+   16% of the channel at 100 frames/s. Settings and their reasons: DECISIONS
+   R20. */
+#define RADIO_PACKET_TYPE           E28_PACKET_TYPE_FLRC
+#define RADIO_MOD_PARAM1            E28_FLRC_BR_0_650_BW_0_6  /* bit rate + BW */
+#define RADIO_MOD_PARAM2            E28_FLRC_CR_3_4           /* coding rate   */
+#define RADIO_MOD_PARAM3            E28_MOD_SHAPING_BT_0_5    /* BT            */
+
+/* AGC preamble: 32 bits, the maximum. The minimum at 650 kb/s is 16 (Table
+   14-34); the extra 16 bits cost 25 us per packet and give the AGC more time
+   to settle on weak packets, which is exactly where FLRC is meant to work. */
+#define RADIO_PREAMBLE              E28_PREAMBLE_32_BITS
+#define RADIO_SYNCWORD_LEN          E28_FLRC_SYNCWORD_LEN_P32S
+#define RADIO_SYNCWORD_MATCH        E28_RX_MATCH_SYNCWORD_1
+#define RADIO_HEADER_TYPE           E28_PACKET_VARIABLE_LENGTH
+#define RADIO_CRC_LEN               E28_FLRC_CRC_2_BYTES      /* 0x10, not 0x20 */
+#define RADIO_WHITENING             E28_WHITENING_OFF         /* FLRC normal   */
+
+#define RADIO_SYNCWORD_REG          E28_REG_FLRC_SYNCWORD1
+#define RADIO_MAX_PAYLOAD           E28_FLRC_MAX_PAYLOAD
+
+#endif
 
 #define RADIO_DEFAULT_CHANNEL       2U     /* 2452 MHz, between Wi-Fi 6 and 11 */
 
@@ -82,9 +120,17 @@
 #define RADIO_LISTEN_WINDOW_MS      12U
 #endif
 
-/* Five bytes, chosen for a balanced run of transitions -- a sync word that is
-   mostly zeros or mostly ones correlates poorly and false-triggers on noise. */
+/* Chosen for a balanced run of transitions -- a sync word that is mostly
+   zeros or mostly ones correlates poorly and false-triggers on noise.
+
+   FLRC takes the first four bytes. They also clear the FLRC errata for CR 3/4
+   (datasheet section 16.4): the first 16 bits must not be 0x8C38 or 0x630E
+   (0x5AC3 is neither) and the last 16 must not be below 0x3F00 (0x9669). */
+#if RADIO_PHY == RADIO_PHY_GFSK
 static const uint8_t radio_syncword[5] = { 0x5AU, 0xC3U, 0x96U, 0x69U, 0xA5U };
+#else
+static const uint8_t radio_syncword[4] = { 0x5AU, 0xC3U, 0x96U, 0x69U };
+#endif
 
 /* ---- State ---------------------------------------------------------------- */
 
@@ -94,6 +140,7 @@ static uint32_t crc_error_count;
 static volatile int8_t  last_rssi;
 static volatile uint16_t last_irq;
 static volatile uint8_t rx_gain_mode = 0xFFU;   /* 0xFF = never read back */
+static volatile uint8_t packet_type  = 0xFFU;   /* 0xFF = never read back */
 
 static uint8_t rx_buffer[E28_MAX_PAYLOAD];
 static volatile uint8_t rx_len;
@@ -293,7 +340,7 @@ bool E28_Radio_Config(void)
   /* Packet type MUST come first: it decides how the chip interprets every
      modulation and packet parameter byte that follows, and it also remaps the
      sync word registers. Setting it later silently invalidates everything. */
-  params[0] = E28_PACKET_TYPE_GFSK;
+  params[0] = RADIO_PACKET_TYPE;
   if (!E28_WriteCommand(E28_CMD_SET_PACKETTYPE, params, 1U)) { return false; }
 
   if (!radio_set_frequency(channel_to_hz(RADIO_DEFAULT_CHANNEL))) { return false; }
@@ -304,16 +351,16 @@ bool E28_Radio_Config(void)
   params[1] = 0x00U;   /* Rx base */
   if (!E28_WriteCommand(E28_CMD_SET_BUFFERBASEADDR, params, 2U)) { return false; }
 
-  params[0] = RADIO_BITRATE_BW;
-  params[1] = RADIO_MOD_INDEX;
-  params[2] = RADIO_MOD_SHAPING;
+  params[0] = RADIO_MOD_PARAM1;
+  params[1] = RADIO_MOD_PARAM2;
+  params[2] = RADIO_MOD_PARAM3;
   if (!E28_WriteCommand(E28_CMD_SET_MODULATIONPARAMS, params, 3U)) { return false; }
 
   params[0] = RADIO_PREAMBLE;
   params[1] = RADIO_SYNCWORD_LEN;
   params[2] = RADIO_SYNCWORD_MATCH;
   params[3] = RADIO_HEADER_TYPE;
-  params[4] = E28_MAX_PAYLOAD;    /* RX: longest packet accepted (DECISIONS R9) */
+  params[4] = RADIO_MAX_PAYLOAD;  /* RX: longest packet accepted (DECISIONS R9) */
   params[5] = RADIO_CRC_LEN;
   params[6] = RADIO_WHITENING;
   if (!E28_WriteCommand(E28_CMD_SET_PACKETPARAMS, params, 7U)) { return false; }
@@ -321,9 +368,18 @@ bool E28_Radio_Config(void)
   /* Written after SetPacketType, because the sync word register block moves
      depending on packet type. Note the self-test scribbles a test pattern
      over this same register -- this call is what puts it right. */
-  if (!E28_WriteRegister(E28_REG_SYNCWORD1, radio_syncword, sizeof(radio_syncword)))
+  if (!E28_WriteRegister(RADIO_SYNCWORD_REG, radio_syncword, sizeof(radio_syncword)))
   {
     return false;
+  }
+
+  /* Read the packet type back, so the stats report the PHY the chip is
+     actually running (radio.phy), not the one the build asked for -- the same
+     idea as radio.rx_gain. Both boards must show the same value. */
+  {
+    uint8_t type = 0xFFU;
+    if (!E28_ReadCommand(E28_CMD_GET_PACKETTYPE, &type, 1U)) { return false; }
+    packet_type = type;
   }
 
   if (!E28_SetTxPower(RADIO_TX_POWER_DBM, E28_RAMP_20_US)) { return false; }
@@ -376,6 +432,17 @@ static bool radio_send_impl(const uint8_t *data, uint8_t len)
 {
   if (data == NULL || len == 0U) { return false; }
 
+  /* Length on air. FLRC refuses payloads shorter than 6 bytes (Table 14-38),
+     so a shorter packet is padded with zeros; the receiver trims it back to
+     the length in the link header (radio_read_packet). Nothing sends one that
+     short today -- the smallest is a 4-byte header plus a telemetry record --
+     so this only keeps a future control message from vanishing. */
+  uint8_t air_len = len;
+#if RADIO_PHY == RADIO_PHY_FLRC
+  if (len > RADIO_MAX_PAYLOAD) { return false; }
+  if (air_len < E28_FLRC_MIN_PAYLOAD) { air_len = E28_FLRC_MIN_PAYLOAD; }
+#endif
+
   if (!E28_WaitReady(100U)) { return false; }
 
   /* Leave receive BEFORE touching the FIFO.
@@ -416,10 +483,13 @@ static bool radio_send_impl(const uint8_t *data, uint8_t len)
   radio_tx_frame[0] = E28_CMD_WRITE_BUFFER;
   radio_tx_frame[1] = 0x00U;               /* offset into the radio FIFO */
   memcpy(&radio_tx_frame[2], data, len);
+#if RADIO_PHY == RADIO_PHY_FLRC
+  memset(&radio_tx_frame[2U + len], 0, (size_t)(air_len - len));
+#endif
 
   HAL_GPIO_WritePin(E28_CS_GPIO_Port, E28_CS_Pin, GPIO_PIN_RESET);
   {
-    bool ok = radio_spi(radio_tx_frame, NULL, (uint16_t)(2U + len));
+    bool ok = radio_spi(radio_tx_frame, NULL, (uint16_t)(2U + air_len));
 
     HAL_GPIO_WritePin(E28_CS_GPIO_Port, E28_CS_Pin, GPIO_PIN_SET);
     if (!ok) { return false; }
@@ -432,7 +502,7 @@ static bool radio_send_impl(const uint8_t *data, uint8_t len)
     pp[1] = RADIO_SYNCWORD_LEN;
     pp[2] = RADIO_SYNCWORD_MATCH;
     pp[3] = RADIO_HEADER_TYPE;
-    pp[4] = len;
+    pp[4] = air_len;
     pp[5] = RADIO_CRC_LEN;
     pp[6] = RADIO_WHITENING;
     if (!E28_WriteCommand(E28_CMD_SET_PACKETPARAMS, pp, 7U)) { return false; }
@@ -489,7 +559,7 @@ bool E28_Radio_StartRx(void)
     pp[1] = RADIO_SYNCWORD_LEN;
     pp[2] = RADIO_SYNCWORD_MATCH;
     pp[3] = RADIO_HEADER_TYPE;
-    pp[4] = E28_MAX_PAYLOAD;
+    pp[4] = RADIO_MAX_PAYLOAD;
     pp[5] = RADIO_CRC_LEN;
     pp[6] = RADIO_WHITENING;
     if (!E28_WriteCommand(E28_CMD_SET_PACKETPARAMS, pp, 7U)) { return false; }
@@ -525,7 +595,7 @@ static void radio_read_packet(void)
   len    = status[0];
   offset = status[1];
 
-  if (len == 0U || len > E28_MAX_PAYLOAD) { return; }
+  if (len == 0U || len > RADIO_MAX_PAYLOAD) { return; }
 
   /* ReadBuffer: opcode, offset, one NOP, then the data -- again as a single
      frame in a single transfer, for the same reason as the write path. */
@@ -546,15 +616,27 @@ static void radio_read_packet(void)
     if (ok)
     {
       memcpy(rx_buffer, &radio_rx_frame[3], len);
+#if RADIO_PHY == RADIO_PHY_FLRC
+      /* Undo the minimum-length padding of radio_send_impl: the link header
+         says how long the packet really is. Everything downstream (the USB
+         framing to the PC in particular) sizes the packet from that header,
+         so a padded length would fail its CRC there. Only ever shortens. */
+      if ((len >= LINK_HEADER_LEN) &&
+          ((uint16_t)(LINK_HEADER_LEN + rx_buffer[2]) < (uint16_t)len))
+      {
+        len = (uint8_t)(LINK_HEADER_LEN + rx_buffer[2]);
+      }
+#endif
       rx_len     = len;
       rx_pending = true;
       rx_count++;
     }
   }
 
-  /* GFSK reports sync RSSI in byte 1, not byte 0 -- byte 0 is where LoRa puts
-     its packet RSSI. Encoding is -value/2 dBm either way. Diagnostic only, so
-     a wrong index here costs nothing but a misleading number. */
+  /* GFSK and FLRC report sync RSSI in byte 1, not byte 0 -- byte 0 is where
+     LoRa puts its packet RSSI (datasheet Table 11-65, one layout for GFSK,
+     FLRC and BLE). Encoding is -value/2 dBm either way. Diagnostic only, so a
+     wrong index here costs nothing but a misleading number. */
   {
     uint8_t pkt_status[5] = { 0U };
     if (E28_ReadCommand(E28_CMD_GET_PACKETSTATUS, pkt_status, 5U))
@@ -588,6 +670,7 @@ uint32_t E28_Radio_GetCrcErrorCount(void)  { return crc_error_count; }
 int8_t   E28_Radio_GetLastRssi(void)       { return last_rssi; }
 int32_t  E28_Radio_GetTxPowerDbm(void)     { return (int32_t)RADIO_TX_POWER_DBM; }
 uint32_t E28_Radio_GetRxGainMode(void)     { return rx_gain_mode; }
+uint32_t E28_Radio_GetPacketType(void)     { return packet_type; }
 uint16_t E28_Radio_GetLastIrq(void)        { return last_irq; }
 
 /* ---- DIO1 interrupt ------------------------------------------------------- */

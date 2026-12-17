@@ -54,8 +54,38 @@ extern "C" {
 
 #define LINK_HEADER_LEN             4U
 
-/* SX1281 caps a payload at 255 bytes; the header eats four of them. */
+/* ---- Physical layer --------------------------------------------------------
+   Chosen at build time and part of the wire format: both boards must be built
+   with the same value, or they will not hear each other at all.
+
+     cmake ... -DFW_DEFS="RADIO_PHY=1"      (or RADIO_PHY=RADIO_PHY_FLRC)
+
+   GFSK 1 Mb/s is the default and the PHY everything so far was measured on.
+   FLRC 650 kb/s CR 3/4 buys ~15 dB of sensitivity (SX1280 datasheet Rev 3.3,
+   Table 6-5: -103 vs -88 dBm) for ~2x the airtime. Modem settings live in
+   e28_radio.c; only what the protocol has to know is here. */
+#define RADIO_PHY_GFSK              0
+#define RADIO_PHY_FLRC              1
+
+#ifndef RADIO_PHY
+#define RADIO_PHY                   RADIO_PHY_GFSK
+#endif
+
+#if (RADIO_PHY != RADIO_PHY_GFSK) && (RADIO_PHY != RADIO_PHY_FLRC)
+#error "RADIO_PHY must be RADIO_PHY_GFSK (0) or RADIO_PHY_FLRC (1)"
+#endif
+
+/* Largest payload after the 4-byte header. GFSK carries up to 255 bytes per
+   packet, FLRC only 127 (datasheet Table 14-38). Telemetry aggregation and the
+   RS-485 frame check both follow this, so an FLRC build never builds a packet
+   it cannot send. The VCU contract caps frames at 123 whatever the PHY
+   (VCU_RS485_TELEMETRY_SPEC.md), so the VCU never needs to know which one is
+   flashed. */
+#if RADIO_PHY == RADIO_PHY_FLRC
+#define LINK_MAX_OTA_PAYLOAD        123U
+#else
 #define LINK_MAX_OTA_PAYLOAD        251U
+#endif
 
 #define LINK_VER_TYPE(ver, type)    ((uint8_t)(((ver) << 4) | ((type) & 0x0FU)))
 #define LINK_GET_VERSION(b)         ((uint8_t)((b) >> 4))
