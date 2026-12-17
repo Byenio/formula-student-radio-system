@@ -50,8 +50,11 @@ extern "C" {
 #define TELEMSIM_FLUSH_MS           20U
 #endif
 
-/* Air payload limit, so a frame never exceeds what one radio packet holds. */
-#define TELEMSIM_MAX_PAYLOAD        251U
+/* Frame payload limit from the RS-485 contract (VCU_RS485_TELEMETRY_SPEC.md):
+   123 bytes, the most one FLRC radio packet carries after its 4-byte header.
+   The same cap applies whatever PHY the radio is built for, so the generator
+   never needs to know. (Was 251, the GFSK limit, until the FLRC PHY.) */
+#define TELEMSIM_MAX_PAYLOAD        123U
 
 /**
   * @brief Reset the generator. Call once before the main loop.

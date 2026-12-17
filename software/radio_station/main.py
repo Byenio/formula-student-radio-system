@@ -51,6 +51,10 @@ PROTO_VERSION = 1
 
 SYNC0, SYNC1 = 0xAA, 0x55
 HEADER_LEN = 4
+# link_proto.h makes this depend on RADIO_PHY: 251 for GFSK, 123 for FLRC.
+# The app cannot tell which PHY the boards run, and here it is only the
+# parser's sanity bound, so it takes the larger one; an FLRC build simply never
+# sends more than 123.
 MAX_OTA_PAYLOAD = 251
 
 PKT_AUDIO = 0x1
