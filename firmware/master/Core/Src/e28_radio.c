@@ -241,6 +241,20 @@ static uint16_t radio_get_irq(void)
   return (uint16_t)(((uint16_t)result[0] << 8) | result[1]);
 }
 
+/* A received packet is good only if RxDone is set WITHOUT CrcError.
+
+   On a CRC failure the radio raises both flags together ("RxDone ... does not
+   mean that the packet is valid (size or CRC correct)", SX1280 datasheet
+   Rev 3.3, sections 14.1.3 and 14.3.3), and the corrupt bytes sit in the
+   FIFO like any other packet. Testing RxDone alone used to read, play and
+   forward them, count them in radio.rx, and -- on the base station, whose
+   CRC count sat in the else branch -- never count the CRC error at all
+   (DECISIONS R19). */
+static bool radio_rx_ok(uint16_t irq)
+{
+  return ((irq & (E28_IRQ_RX_DONE | E28_IRQ_CRC_ERROR)) == E28_IRQ_RX_DONE);
+}
+
 /* ---- Configuration -------------------------------------------------------- */
 
 bool E28_Radio_Config(void)
@@ -718,7 +732,7 @@ static void radio_listen_window(uint32_t window_ms)
   {
     last_irq = radio_get_irq();
 
-    if (last_irq & E28_IRQ_RX_DONE)
+    if (radio_rx_ok(last_irq))
     {
       radio_read_packet();
 
@@ -918,7 +932,7 @@ void E28_Radio_Loop(void)
         {
           last_irq = radio_get_irq();
 
-          if (last_irq & E28_IRQ_RX_DONE)
+          if (radio_rx_ok(last_irq))
           {
             radio_read_packet();
 
@@ -1067,7 +1081,7 @@ void E28_Radio_RelayPoll(void)
     switch (relay_state)
     {
       case RELAY_LISTENING:
-        if (last_irq & E28_IRQ_RX_DONE)
+        if (radio_rx_ok(last_irq))
         {
           radio_read_packet();
 
