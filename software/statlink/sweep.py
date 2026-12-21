@@ -8,7 +8,7 @@ sweep.py -- FIELD_TEST test A: TX power sweep in the shielded room.
 Input: slave runs tagged  A_p<setting>_<position>[_end],
 e.g. A_p-18_pos1, A_p-15_pos1, ..., A_p0_pos1, A_p-18_pos1_end, A_p0_pos2, A_p-18_pos2.
 The master was flashed with RADIO_TX_POWER_DBM=<setting> for each; the slave
-is the receiver and reports radio.rssi (sync RSSI, 0.5 dB steps).
+is the receiver and reports radio.rssi (sync RSSI, whole dB).
 
 What it computes (see docs/FIELD_TEST.md section 2a):
     median RSSI per setting and position, after a settle period
