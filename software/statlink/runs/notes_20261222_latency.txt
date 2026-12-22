@@ -20,3 +20,9 @@ lat_gfsk_down_rekey   driver PTT off, app mic re-keyed (space bar) about every 2
 analysis settings changed while measuring, after looking at the data: SNAP_MIN (TX buzz at key-on was
 counted as a snap), GAP_S (hid the next snap), CLEAR (buzz matched everywhere), MIN_SIZE 0.3 -> 0.1 (largest
 false copy in the real control: 0.031). Recordings unchanged; all runs re-analysed with the final settings.
+
+FLRC part, 17:20-17:27: both boards bf1a02e2 RADIO_PHY=1 (build/flrc), confirmed by the *_flrc_id logs
+(radio.phy 3). Same PC, setup, distances and analysis settings as the GFSK re-keyed runs.
+lat_flrc_up_rekey     driver PTT re-keyed, snaps at the driver mic
+lat_flrc_down_rekey   app mic re-keyed, snaps 10-20 cm from the PC mic. The 121 ms value at 7.37 s and the miss
+                      at 16.53 s are quiet sounds (level 1369 and 1061, median snap 9544), probably the space bar
