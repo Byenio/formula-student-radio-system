@@ -43,6 +43,13 @@ import numpy as np
 
 from plot_matrix import INK2, SERIES, SURFACE, md_table, plt, save, style_axis
 
+NAMES = {                           # row labels in the figure
+    "lat_gfsk_up2": "driver → pit, GFSK\nPTT held",
+    "lat_gfsk_up_rekey": "driver → pit, GFSK\nre-keyed",
+    "lat_flrc_up_rekey": "driver → pit, FLRC\nre-keyed",
+    "lat_gfsk_down_rekey": "pit → driver, GFSK\nre-keyed",
+    "lat_flrc_down_rekey": "pit → driver, FLRC\nre-keyed",
+}
 CLEAR = 0.67                        # second-best copy must be below this x the best
 BAND = (400.0, 3000.0)
 MIN_MS, MAX_MS = 25.0, 500.0        # where an echo is searched
@@ -194,7 +201,7 @@ def analyse(a):
             ax.plot([m, m], [y - 0.3, y + 0.3], color=INK2, linewidth=2)
             ax.annotate(f"{m:.0f} ms", (m, y - 0.32), ha="center", va="bottom",
                         fontsize=8, color=INK2)
-        ax.set_yticks(range(len(plots)), [t for t, _ in plots])
+        ax.set_yticks(range(len(plots)), [NAMES.get(t, t) for t, _ in plots])
         ax.set_ylim(len(plots) - 0.4, -0.75)
         ax.set_xlim(left=0)
         ax.set_xlabel("delay, ms (dots: snaps, line: median)")

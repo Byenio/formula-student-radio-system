@@ -2,7 +2,7 @@
 """
 buzz.py -- TX buzz on the driver's mic input, from runs already recorded.
 
-    uv run python buzz.py            (writes figures/buzz/buzz.md)
+    uv run python buzz.py            (writes figures/buzz/: buzz.md and buzz.png/.svg)
 
 audio.pkpk is the peak-to-peak level of the master's last 10 ms of microphone
 samples, in ADC counts (4095 = 3.3 V), before the codec and its filters. Nobody
@@ -17,7 +17,7 @@ import math
 import os
 import statistics as st
 
-from plot_matrix import md_table
+from plot_matrix import INK, INK2, SERIES, SURFACE, md_table, plt, save, style_axis
 
 RUNS = [                            # label, run, window [s]
     ("S1 idle, GFSK", "runs/20261030-132604_master_s1_idle", (20, 235)),
@@ -54,3 +54,23 @@ with open("figures/buzz/buzz.md", "w") as fh:
     fh.write("# TX buzz on the mic input (current PCB)\n\n" + table + "\n\n"
              "Idle reference: the first 8 s of the GFSK S2 run, before PTT.\n")
 print(table)
+
+# Mic noise against the TX setting (test A), with the idle level for reference.
+sweep = [(int(p), m * 3300 / 4095) for n, tx, m, hi, p in res if n.startswith("Test A")]
+fig, ax = plt.subplots(figsize=(6.3, 3.0))
+ax.plot(*zip(*sweep), "-o", color=SERIES[0], linewidth=2, markersize=8,
+        markeredgecolor=SURFACE, markeredgewidth=1.5)
+for x, y in (sweep[0], sweep[-1]):
+    ax.annotate(f"{y:.0f} mV", (x, y), xytext=(0, 8), textcoords="offset points",
+                ha="center", fontsize=8, color=INK)
+ref = idle * 3300 / 4095
+ax.axhline(ref, color=INK2, linewidth=1.2, linestyle=(0, (6, 4)))
+ax.annotate(f"not transmitting: {ref:.0f} mV (another run)", (-9, ref), xytext=(0, 4),
+            textcoords="offset points", ha="center", fontsize=8, color=INK2)
+ax.set_ylim(0, 340)
+ax.set_xticks([x for x, _ in sweep])
+ax.set_xlabel("TX setting of the radio chip, dBm (the car uses -18)")
+ax.set_title("Noise on the driver's mic input while transmitting, mV peak-to-peak",
+             loc="left", color=INK, fontsize=10)
+style_axis(ax, xgrid=False)
+save(fig, "figures/buzz", "buzz")
