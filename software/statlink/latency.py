@@ -46,6 +46,7 @@ BAND = (400.0, 3000.0)
 MIN_MS, MAX_MS = 25.0, 500.0        # where an echo is searched
 GAP_S = 1.0                         # nothing within this after a snap is a new snap
 SNAP_OVER_NOISE = 30.0              # energy, x median
+SNAP_MIN = 650.0                    # and at least 2 % of full scale (0.5 ms RMS)
 MIN_SIZE = 0.3                      # smallest echo accepted, x the snap itself
 
 
@@ -79,7 +80,7 @@ def echoes(env, fs):
     k = int(0.001 * fs)                 # amplitude, smoothed 1 ms
     amp = np.convolve(np.sqrt(np.maximum(env, 0)), np.ones(k) / k, "same")
     out, i, last = [], int(0.1 * fs), len(env) - int((MAX_MS + 30) * ms)
-    loud = np.flatnonzero(env > SNAP_OVER_NOISE * noise)
+    loud = np.flatnonzero(env > max(SNAP_OVER_NOISE * noise, SNAP_MIN ** 2))
     while True:
         k = np.searchsorted(loud, i)
         if k >= len(loud) or loud[k] >= last:
@@ -112,8 +113,19 @@ def record(a):
     wav = os.path.join(run, "audio.wav")
     started = time.strftime("%Y-%m-%dT%H:%M:%S")
     print(f"recording {a.duration:g} s from {src}: snap every 2-3 s", flush=True)
-    p = subprocess.Popen(["pw-record", "--target", src, "--rate", "48000",
+    p = subprocess.Popen(["pw-record", "-P", "{ node.dont-move=true }", "--target", src, "--rate", "48000",
                           "--channels", "1", "--format", "s16", wav])
+    # EasyEffects moves recorders onto its own filtered output, whatever --target
+    # says: its noise reduction removes the snaps. dont-move stops that; check it.
+    time.sleep(1.0)
+    links = subprocess.run(["pw-link", "-l"], text=True, capture_output=True).stdout
+    got = {n.strip()[4:].rsplit(":", 1)[0] for port, n in
+           zip(links.splitlines(), links.splitlines()[1:])
+           if port.startswith("pw-record:input") and n.strip().startswith("|<-")}
+    if got != {src}:
+        p.kill()
+        sys.exit(f"recording from {got or 'nothing'} instead of {src}: "
+                 f"close EasyEffects and try again")
     try:
         p.wait(timeout=a.duration)
         sys.exit("pw-record stopped early")
@@ -138,7 +150,7 @@ def show(run):
     if ev and len(good) < 0.7 * len(ev) and "ctrl" not in run:
         print("  many snaps without an echo: play it louder or closer to the PC mic")
     if peak < 300:
-        print("  almost silent: is the microphone muted?")
+        print("  almost silent: muted, or filtered?")
     with open(os.path.join(run, "snaps.csv"), "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["t_s", "delay_ms"])
