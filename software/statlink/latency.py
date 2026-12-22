@@ -13,7 +13,8 @@ nothing to synchronise and no probe to connect.
 
     up    driver -> pit   driver PTT on, app mic closed, PC speaker by the PC mic
     down  pit -> driver   app mic open, driver PTT off, driver earpiece by the PC mic
-    ctrl  no PTT          must find (almost) no echoes: proves the method
+    ctrl  no PTT          must find no echoes. Do it in every new room: a livelier
+                          one may need a higher MIN_SIZE
 
 One snap every 2-3 s. Distances of 10 cm add 0.3 ms, which is ignored.
 
@@ -49,7 +50,8 @@ GAP_S = 0.55                        # nothing within this after a snap is a new 
 SNAP_OVER_NOISE = 30.0              # energy, x median
 SNAP_MIN = 1000.0                   # and at least 3 % of full scale (0.5 ms RMS): the
                                     # TX buzz starting at key-on reaches about 500
-MIN_SIZE = 0.3                      # smallest echo accepted, x the snap itself
+MIN_SIZE = 0.1                      # smallest echo accepted, x the snap itself. From the
+                                    # real control run (2026-12-22): see ctrl in the header
 
 
 def envelope(path):

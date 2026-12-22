@@ -1,0 +1,22 @@
+date: 2026-12-22, 16:24-16:39. Voice latency by microphone (latency.py), roadmap 1a, GFSK
+firmware: master bf1a02e2, slave bf1a02e2, RelWithDebInfo, RADIO_PHY=0, high-sensitivity on
+RELAY_DOWNLINK_GAP_MS=9; TX power setting -18, no attenuators; antennas vertical (asked for, not
+  re-checked), ~0.8 m apart; channel 2452 MHz
+sim: Nucleo unplugged, no telemetry
+PC: Fedora Linux 45, kernel 7.3.9, PipeWire 1.6.12; radio_station a10ba86, 60 ms prebuffer, 20 ms blocks
+  (default audio settings); EasyEffects closed
+input: DCMT USB condenser microphone; output: motherboard ALC1220 analog jack, headphones
+clipping: the recording clips on the loudest snaps (peak 100 %) in all runs but up_rekey
+
+lat_gfsk_ctrl         driver PTT off, app mic closed. Snaps next to both mics
+lat_gfsk_up           driver PTT held. PC volume 47 %: echo only 2-3 % of the snap, NOT USED
+lat_gfsk_up2          driver PTT held. PC volume 100 %, headphone cup on the PC mic, driver mic 20-30 cm
+                      away, snaps at the driver mic. Reads ~0.7 ms short because of that distance
+lat_gfsk_up_rekey     same, driver PTT re-keyed 11 times, about 2 snaps each
+lat_gfsk_down_rekey   driver PTT off, app mic re-keyed (space bar) about every 2 snaps, driver earpiece on
+                      the PC mic, snaps 10-20 cm from it. The 175 ms value at 19.53 s is a quiet sound, not
+                      a snap (space bar?)
+
+analysis settings changed while measuring, after looking at the data: SNAP_MIN (TX buzz at key-on was
+counted as a snap), GAP_S (hid the next snap), CLEAR (buzz matched everywhere), MIN_SIZE 0.3 -> 0.1 (largest
+false copy in the real control: 0.031). Recordings unchanged; all runs re-analysed with the final settings.
