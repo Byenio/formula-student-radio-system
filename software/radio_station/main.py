@@ -653,8 +653,9 @@ class Station:
         # asking the operator to hunt through Sound Control Panel, the level is
         # trimmed here where it can be seen and adjusted live.
         self.mic_gain = 1.0
-        self.mic_peak = 0        # peak of the last captured block, for the meter
-        self.rx_peak = 0         # peak of the last received frame
+        # Highest peak since the meter was last drawn (the UI resets them).
+        self.mic_peak = 0        # captured audio
+        self.rx_peak = 0         # received audio
 
         self.republisher = None
         self.telem_records = 0        # total CAN records decoded
@@ -700,7 +701,7 @@ class Station:
                 # first frame after keying is already stale.
                 samples = block[:, 0]
                 peak = int(max(abs(int(v)) for v in samples)) if len(samples) else 0
-                self.mic_peak = peak
+                self.mic_peak = max(self.mic_peak, peak)
 
                 if not self.mic_open:
                     continue
@@ -759,7 +760,8 @@ class Station:
 
             if self.play is not None or self.recorder is not None:
                 pcm = mulaw_to_pcm(payload)
-                self.rx_peak = max(abs(v) for v in pcm) if pcm else 0
+                if pcm:
+                    self.rx_peak = max(self.rx_peak, max(abs(v) for v in pcm))
 
                 # Half duplex: a radio that is transmitting cannot receive, so
                 # playing the fragments that squeeze through while our mic is
@@ -946,25 +948,43 @@ def run_gui(app):
     root.bind("t", toggle)
     root.focus_force()
 
-    def draw_meter(canvas, peak):
+    def draw_meter(canvas, peak, top):
+        """Bar = peak now, thin line = highest in the last second."""
+        def scale(v):
+            if v <= 0:
+                return 0.0
+            return max(0.0, min(1.0, 1.0 + 20 * math.log10(v / 32768.0) / 60.0))
+
         canvas.delete("all")
-        if peak > 0:
-            db = 20 * math.log10(max(peak, 1) / 32768.0)
-            frac = max(0.0, min(1.0, (db + 60.0) / 60.0))
-        else:
-            frac = 0.0
+        frac = scale(peak)
         w = int(240 * frac)
         colour = "#40c040" if frac < 0.8 else ("#ffb000" if frac < 0.95 else "#ff3030")
         if w > 0:
             canvas.create_rectangle(0, 0, w, 11, fill=colour, width=0)
+        x = int(238 * scale(top))
+        if x > 0:
+            canvas.create_rectangle(x, 0, x + 2, 11, fill=FG, width=0)
 
-    state = {"last": time.time()}
+    state = {"last": time.time(), "meters": 0.0}
+    held = {}                              # canvas -> (peak, when), for the marker
 
     def tick():
         app.poll()
         st = app.station
 
         now = time.time()
+
+        # Meters run faster than the text, or a finger snap falls between redraws.
+        if now - state["meters"] >= 0.05:
+            state["meters"] = now
+            for canvas, peak in ((mic_meter, st.mic_peak), (rx_meter, st.rx_peak)):
+                top, since = held.get(canvas, (0, 0.0))
+                if peak >= top or now - since > 1.0:
+                    top, since = held[canvas] = (peak, now)
+                draw_meter(canvas, peak, top)
+            st.mic_peak = 0
+            st.rx_peak = 0
+
         elapsed = now - state["last"]
         if elapsed >= 0.5:
             state["last"] = now
@@ -982,11 +1002,6 @@ def run_gui(app):
             driver_lbl.config(
                 text="DRIVER: TALKING" if st.driver_talking else "DRIVER: silent",
                 fg="#40c040" if st.driver_talking else DIM)
-
-            draw_meter(mic_meter, st.mic_peak)
-            draw_meter(rx_meter, st.rx_peak)
-            st.mic_peak = 0
-            st.rx_peak = 0
 
             # -- telemetry --
             trate = rates.get("telem", 0.0) + rates.get("telem-crit", 0.0) \
