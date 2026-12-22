@@ -42,11 +42,13 @@ import numpy as np
 
 from plot_matrix import INK2, SERIES, SURFACE, md_table, plt, save, style_axis
 
+CLEAR = 0.67                        # second-best copy must be below this x the best
 BAND = (400.0, 3000.0)
 MIN_MS, MAX_MS = 25.0, 500.0        # where an echo is searched
-GAP_S = 1.0                         # nothing within this after a snap is a new snap
+GAP_S = 0.55                        # nothing within this after a snap is a new snap
 SNAP_OVER_NOISE = 30.0              # energy, x median
-SNAP_MIN = 650.0                    # and at least 2 % of full scale (0.5 ms RMS)
+SNAP_MIN = 1000.0                   # and at least 3 % of full scale (0.5 ms RMS): the
+                                    # TX buzz starting at key-on reaches about 500
 MIN_SIZE = 0.3                      # smallest echo accepted, x the snap itself
 
 
@@ -96,8 +98,12 @@ def echoes(env, fs):
         tmpl = amp[t0 - pre:t0 + post] - amp[t0 - pre:t0 + post].mean()
         lo, hi = int(MIN_MS * ms), int(MAX_MS * ms)
         size = np.correlate(amp[t0 - pre + lo:t0 + post + hi], tmpl, "valid") / (tmpl @ tmpl)
-        lag = lo + int(np.argmax(size))
-        delay = lag / ms if size.max() >= MIN_SIZE else None
+        k = int(np.argmax(size))
+        lag, best = lo + k, size[k]
+        # The TX buzz repeats every 10 ms, so it fits equally well in many places.
+        size[max(0, k - int(8 * ms)):k + int(8 * ms)] = 0
+        clear = size.max() < CLEAR * best
+        delay = lag / ms if best >= MIN_SIZE and clear else None
         out.append((t0 / fs, delay))
         i = t0 + int(GAP_S * fs)
     return out
