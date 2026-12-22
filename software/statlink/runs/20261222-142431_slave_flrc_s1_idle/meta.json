@@ -1,0 +1,17 @@
+{
+ "tag": "flrc_s1_idle",
+ "board": "slave",
+ "source": "usb LINK_STATS",
+ "started": "2026-12-22T14:24:31",
+ "ended": "2026-12-22T14:25:31",
+ "port": "/dev/serial/by-id/usb-STMicroelectronics_STM32_USB_Device_000000000001-if00",
+ "argv": [
+  "usb_rssi.py",
+  "/dev/serial/by-id/usb-STMicroelectronics_STM32_USB_Device_000000000001-if00",
+  "--tag",
+  "flrc_s1_idle",
+  "--duration",
+  "60"
+ ],
+ "link_stats": 120
+}
