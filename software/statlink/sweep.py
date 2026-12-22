@@ -157,13 +157,20 @@ def main():
                         "LARGER delta (less saturated) and say so")
 
     if results:
-        delta = max(r["delta"] for r in results.values())
+        # Positions agree -> no saturation, so take the SMALLEST delta: it gives
+        # the higher output estimate, the conservative side for the legal limit.
+        # Positions disagree -> the smaller deltas are saturated; take the largest.
+        ds = [r["delta"] for r in results.values()]
+        agree = max(ds) - min(ds) <= 1.0
+        delta = min(ds) if agree else max(ds)
+        why = ("smallest across agreeing positions: conservative for the limit"
+               if agree else "largest across positions: least saturated")
         lo, hi = P0_DBM[0] - delta, P0_DBM[1] - delta
         eirp_hi = hi + ANT_DBI
         need = eirp_hi + 1.0 - EIRP_LIMIT + MARGIN_DB    # +1: RSSI linearity
         att = next((x for x in STD_ATT if x >= need), STD_ATT[-1])
         out("\n## Result (estimate)\n")
-        out(f"- delta used: {delta:.1f} dB (largest across positions)")
+        out(f"- delta used: {delta:.1f} dB ({why})")
         out(f"- conducted output at -18: {lo:.1f} to {hi:.1f} dBm "
             f"(P(0) = 26-27 dBm, E28 manual 4.2), uncertainty about +-2 dB")
         out(f"- e.i.r.p. at -18 with {ANT_DBI:.0f} dBi: {lo + ANT_DBI:.1f} to "
