@@ -1,0 +1,11 @@
+date: 2026-12-22, 17:13-17:15. Master supply current per state, GFSK (roadmap 1b)
+firmware: master bf1a02e2, slave bf1a02e2, RelWithDebInfo, setting -18, high-sensitivity on
+supply: lab supply set to 24 V (its display); meter ZOYI ZT-703S in series with +, DC mA socket.
+  Meter accuracy on this range not checked. ST-LINK on the slave, driver headset connected
+readings by Marcel by eye, states confirmed by the slave's log (20261222-171320_slave_cur_gfsk):
+  idle, receiving pit voice, driver PTT (100/s): 13.6-13.9 mA, the lower end with driver PTT keyed
+  Nucleo plugged in + driver PTT (148/s): 14.9 mA
+  Nucleo plugged in, telemetry only (50/s): 14.8 mA
+first try on the 10 A socket: 13.4-13.5 without, 14.4-14.5 with telemetry; whether PTT was keyed then
+  is not known (the slave wasn't logged), so not used
+an average: the meter can't show the ~1 ms transmit pulses. Slave not measured (USB only)
