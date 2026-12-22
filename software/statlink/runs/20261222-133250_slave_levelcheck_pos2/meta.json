@@ -1,0 +1,17 @@
+{
+ "tag": "levelcheck_pos2",
+ "board": "slave",
+ "source": "usb LINK_STATS",
+ "started": "2026-12-22T13:32:50",
+ "ended": "2026-12-22T13:33:00",
+ "port": "/dev/serial/by-id/usb-STMicroelectronics_STM32_USB_Device_000000000001-if00",
+ "argv": [
+  "usb_rssi.py",
+  "/dev/serial/by-id/usb-STMicroelectronics_STM32_USB_Device_000000000001-if00",
+  "--tag",
+  "levelcheck_pos2",
+  "--duration",
+  "10"
+ ],
+ "link_stats": 20
+}
