@@ -1,0 +1,32 @@
+GFSK half of the GFSK vs FLRC matrix (roadmap 4a). FLRC half: runs_flrc
+date: 2026-12-29
+firmware commit: master 5af9162b, slave 5af9162b (both read from the schema)   build: RelWithDebInfo
+  master FW_DEFS RS485_BENCH_BAUD=1000000U; slave no FW_DEFS; radio.phy 0 (GFSK) read back on both
+sim: source as committed in e9f4967, BB_DIFF_BAUD=1000000U, 200 rec/s, 20 ms flush, burst off;
+  telemetry off = Nucleo USB unplugged
+RS485_BENCH_TEST=1 at 1 Mbaud (NOT 115200 like the older matrices), RELAY_DOWNLINK_GAP_MS=9
+TX power: setting -18; antennas in the same spots as in earlier runs
+distance between boards: not measured, about 1-2 m (Marcel's estimate)
+channel: 2452 MHz
+order: all six slave runs first, then all six master runs (fewer probe moves; older matrices alternated)
+radio_station: this repo at 5af9162, connected in every run; mic environment not controlled (voice content not judged)
+per run (start time is in the folder name):
+slave s1_idle 153912: ok
+slave s2_drvptt 154403: ok, driver PTT heard from ~8 s; 59 bad CRC in the steady window
+slave s3_pitptt 154946: ok, app PTT from ~10 s
+slave s4_telem 155600: one reception gap at 21.5 s, 2000 ms long (0 DIO1, 0 rx, 0 crc), then normal. Nobody touched
+  the setup, no USB events. The length equals the slave relay's 2 s watchdog, so a stuck receiver is likely, not proven
+  (master not logged). 82 bad CRC in the whole run, mostly in the first half. No earlier slave run has such a gap.
+slave s4_telem (second run, ~16:00): repeat because of that gap. Both runs kept; the repeat is the one for the comparison.
+rule for both halves of the matrix: a run with such a gap is repeated once, both are kept, and the gap is reported.
+slave s4_telem 160012: ok, the repeat
+slave s5_telem_drvptt 160457: ok, driver PTT from ~9 s
+slave s6_telem_pitptt 160931: app PTT from ~10 s
+MINIE moved to the master ~16:14 (master restarted then: uptime 48 s at 16:15:06); Nucleo unplugged ~16:15
+master s1_idle: started right after the Nucleo was unplugged
+master s1_idle 161601: ok
+master s2_drvptt 162046: ok, driver PTT from ~10 s
+master s3_pitptt: app PTT keyed late, at ~31 s instead of ~10 s. Not repeated: count this run from 40 s, not from 20 s
+master s4_telem 163542: ok
+master s5_telem_drvptt 164040: driver PTT keyed late, at ~34 s. Not repeated: count this run from 45 s, not from 20 s
+master s6_telem_pitptt 164549: ok, app PTT from ~10 s
