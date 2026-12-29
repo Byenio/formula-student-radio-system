@@ -6,8 +6,9 @@ airtime.py -- time on air of the car's transmitter, GFSK vs FLRC, and the EN 300
 
 From the master's radio.airtime section (start of TX to TxDone, so ~0.2 ms above
 the pure on-air time). The slave has no such section: pit voice isn't included.
-GFSK: final matrix fa885d3, 240 s runs. FLRC: bench check db668cd0, 60 s runs.
-Same steady window rule for both: 20 s after the start to 5 s before the end.
+Both PHYs from one commit, 5af9162b, 240 s runs (runs_gfsk/, runs_flrc/, DECISIONS R31).
+Steady window: 20 s after the start (later where PTT was keyed late, phy_compare.LATE)
+to 5 s before the end.
 """
 import csv
 import glob
@@ -16,26 +17,29 @@ import sys
 
 import numpy as np
 
+from phy_compare import LATE
 from plot_matrix import INK, INK2, MUTED, SERIES, SURFACE, md_table, plt, save, style_axis
 
 SCEN = [("s2_drvptt", "Driver voice"), ("s4_telem", "Telemetry")]
-PHY = [("GFSK 1 Mb/s", "runs/20261030-*_master_{}"),
-       ("FLRC 650 kb/s", "runs/20261222-*_master_flrc_{}")]
+PHY = [("GFSK 1 Mb/s", "runs_gfsk/*_master_{}"),
+       ("FLRC 650 kb/s", "runs_flrc/*_master_{}")]
 
 
 def airtime(pattern):
     """(mean ms per packet, % of time on air)"""
     run, = glob.glob(pattern)
+    root, scen = run.split(os.sep)[0], run.split("_master_")[1][:2]
+    start = int(1000 * LATE.get((root, "master", scen), 20))
     with open(os.path.join(run, "perf.csv")) as fh:
         rows = [r for r in csv.DictReader(fh)]
     t0, t1 = int(rows[0]["t_ms"]), int(rows[-1]["t_ms"])
     p = [r for r in rows if r["section"] == "radio.airtime"
-         and t0 + 20000 <= int(r["t_ms"]) <= t1 - 5000]
+         and t0 + start <= int(r["t_ms"]) <= t1 - 5000]
     if not p:
         sys.exit(f"{run}: no radio.airtime")
     n = sum(int(r["count"]) for r in p)
     us = sum(float(r["mean_us"]) * int(r["count"]) for r in p)
-    return us / n / 1000, 100 * us / 1e6 / (((t1 - 5000) - (t0 + 20000)) / 1000), n
+    return us / n / 1000, 100 * us / 1e6 / (((t1 - 5000) - (t0 + start)) / 1000), n
 
 
 data = {(p, s): airtime(pat.format(s)) for p, pat in PHY for s, _ in SCEN}
@@ -92,11 +96,10 @@ def share_in_1mhz(rate, index, bt=0.5, osr=16, bits=1 << 17):
 
 
 air = {(p, s): data[p, s][1] for p, _ in PHY for s, _ in SCEN}
-for p, pat in PHY:                  # both at once: measured on GFSK, summed on FLRC
+for p, pat in PHY:                  # both at once, checked against the sum
     both = air[p, "s2_drvptt"] + air[p, "s4_telem"]
-    air[p, "s5"] = airtime(pat.format("s5_telem_drvptt"))[1] if p.startswith("GFSK") else both
-    if p.startswith("GFSK"):
-        assert abs(air[p, "s5"] - both) < 0.2, "the sum is not a fair estimate"
+    air[p, "s5"] = airtime(pat.format("s5_telem_drvptt"))[1]
+    assert abs(air[p, "s5"] - both) < 0.2, "voice and telemetry airtime should add up"
 KINDS = [("s4_telem", "telemetry", "^"), ("s2_drvptt", "driver voice", "o"),
          ("s5", "both", "s")]
 psd = {PHY[0][0]: 10 - 10 * np.log10(share_in_1mhz(1.0, 1.0)),
@@ -109,10 +112,9 @@ ax.axvspan(20, 32, color=MUTED, alpha=0.22, linewidth=0)
 for i, (p, _) in enumerate(PHY):
     ax.axvline(psd[p], color=SERIES[i], linewidth=1.2, linestyle=(0, (4, 3)))
     for s, _, mark in KINDS:
-        est = p.startswith("FLRC") and s == "s5"
         for _, e, d in SETTINGS:
             ax.errorbar(e, air[p, s], xerr=d, fmt=mark, color=SERIES[i], markersize=6,
-                        elinewidth=0.8, markerfacecolor=SURFACE if est else SERIES[i])
+                        elinewidth=0.8, markerfacecolor=SERIES[i])
 for lab, e, _ in SETTINGS:
     ax.text(e, 3.1, lab, ha="center", va="top", fontsize=8, color=INK,
             bbox=dict(facecolor=SURFACE, edgecolor="none", pad=1) if e < 20 else None)
@@ -131,7 +133,6 @@ style_axis(ax, xgrid=False)
 ax.tick_params(which="minor", length=0)
 keys = [plt.Line2D([], [], color=SERIES[i], linewidth=3, label=p) for i, (p, _) in enumerate(PHY)]
 keys += [plt.Line2D([], [], color=INK2, marker=m, linestyle="", label=n) for _, n, m in KINDS]
-# hollow: summed, not measured (say so in the caption)
 ax.legend(handles=keys, frameon=False, fontsize=8, labelcolor=INK2, ncol=5,
           loc="lower center", bbox_to_anchor=(0.47, 1.0), columnspacing=1.2, handletextpad=0.5)
 fig.tight_layout()
@@ -144,7 +145,6 @@ mu = md_table(["setting", "e.i.r.p., dBm", "PHY", "sending", "on air, %", "MU, %
                 "none below 10 dBm" if e < 10 else "10 %", f"{psd[p]:.1f}")
                for lab, e, d in SETTINGS for p, _ in PHY for s, n, _ in KINDS])
 with open("figures/airtime/limits.md", "w") as fh:
-    fh.write(f"# {TITLE}\n\nFLRC 'both' is the sum of the two measured shares (no such run). "
-             "The density limit is 10 dBm per MHz turned into total power with a simulated "
+    fh.write(f"# {TITLE}\n\nThe density limit is 10 dBm per MHz turned into total power with a simulated "
              "spectrum.\n\n" + mu + "\n")
 print(mu)

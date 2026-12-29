@@ -13,7 +13,7 @@ A section is ELAPSED time: interrupts and higher-priority tasks that ran in
 between are included. CPU per task is FreeRTOS run time, where an interrupt is
 charged to the task it interrupted, mostly IDLE.
 
-FLRC: bench check db668cd0, 60 s runs, newer firmware than the matrix.
+FLRC: 5af9162b, 240 s runs (runs_flrc/, DECISIONS R31), newer firmware than the matrix.
 """
 import csv
 import glob
@@ -115,10 +115,10 @@ def figure(sec):
 
 
 def flrc_cpu():
-    """{scenario: (radio %, total %)} from the FLRC bench check."""
+    """{scenario: (radio %, total %)} from the FLRC half of the matrix."""
     out = {}
-    for run in sorted(glob.glob("runs/20261222-*_master_flrc_s*")):
-        s = os.path.basename(run).split("_flrc_")[1][:2]
+    for run in sorted(glob.glob("runs_flrc/*_master_s*")):
+        s = os.path.basename(run).split("_master_")[1][:2]
         with open(os.path.join(run, "tasks.csv")) as fh:
             rows = list(csv.DictReader(fh))
         ts = [int(r["t_ms"]) for r in rows]
@@ -161,7 +161,7 @@ def main():
         fh.write("# Timed sections and master CPU\n\nMatrix fa885d3, six scenarios "
                  "pooled, steady window. Elapsed time, preemption included.\n\n"
                  + t1 + "\n\n## Master CPU and the SPI upload\n\nGFSK: fa885d3, "
-                 "240 s runs. FLRC: db668cd0, 60 s runs.\n\n" + t2 + "\n")
+                 "240 s runs. FLRC: 5af9162b, 240 s runs.\n\n" + t2 + "\n")
     print(t1, "\n\n", t2, sep="")
 
 
