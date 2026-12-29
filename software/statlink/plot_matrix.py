@@ -155,12 +155,15 @@ def fig_delivery(sets, labels, out):
     bar = 0.34 if n > 1 else 0.5
     fig, ax = plt.subplots(figsize=(6.3, 0.42 * len(flows) * max(n, 1.4) + 0.9))
     for i, (v, lab) in enumerate(zip(vals, labels)):
-        ys = [k * n * 0.5 + i * bar for k in range(len(flows))]
-        xs = [v.get(f, 0.0) for f in flows]
+        at = [k * n * 0.5 + i * bar for k in range(len(flows))]
+        ys, xs = zip(*[(y, v[f]) for y, f in zip(at, flows) if f in v])
         ax.barh(ys, xs, height=bar * 0.9, color=SERIES[i], label=lab,
                 edgecolor=SURFACE, linewidth=1)
         for y, x in zip(ys, xs):
             ax.text(x + 1, y, f"{x:.0f} %", va="center", fontsize=8, color=INK)
+        for y, f in zip(at, flows):
+            if f not in v:                      # not run is not 0 %
+                ax.text(1, y, "not run", va="center", fontsize=8, color=MUTED)
     centres = [k * n * 0.5 + (n - 1) * bar / 2 for k in range(len(flows))]
     ax.set_yticks(centres, [f"{SCEN[s]}\n{dr}" for s, dr in flows])
     ax.invert_yaxis()
@@ -170,8 +173,8 @@ def fig_delivery(sets, labels, out):
                  color=INK, fontsize=10)
     style_axis(ax)
     if n > 1:
-        ax.legend(frameon=False, loc="lower right", fontsize=8,
-                  labelcolor=INK2)
+        ax.legend(frameon=False, loc="upper center", ncol=n, fontsize=8,
+                  labelcolor=INK2, bbox_to_anchor=(0.5, -0.04))
     save(fig, out, "delivery")
 
 
@@ -222,15 +225,13 @@ def fig_timeline(sets, labels, out):
             xs, ys = per_second(d["root"], board, "s6", field)
             ax.plot(xs, ys, color=SERIES[i], linewidth=2, label=lab)
             if xs:
-                ax.text(xs[-1] + 2, ys[-1], lab, color=INK2, fontsize=8,
+                ax.text(242, ys[-1], lab, color=INK2, fontsize=8,
                         va="center")
         ax.set_title(title, loc="left", color=INK, fontsize=9)
         ax.set_ylim(bottom=0)
         style_axis(ax, xgrid=False)
     axes[-1].set_xlabel("time since start of run, s  (PTT keyed at ~10 s)")
-    if len(sets) > 1:
-        axes[0].legend(frameon=False, fontsize=8, labelcolor=INK2,
-                       loc="lower right")
+    axes[0].set_xlim(0, 240)                    # lines are named at their ends
     fig.tight_layout()
     save(fig, out, "s6_timeline")
 
@@ -246,7 +247,7 @@ def md_table(head, rows):
 
 
 def write_tables(sets, labels, out):
-    parts = ["# Baseline matrix -- tables\n",
+    parts = [f"# Matrix -- {', '.join(labels)}\n",
              "Steady state: from %g s after the start of each run to %g s "
              "before its end. Rates are medians of per-second values." %
              (matrix.STEADY_START, matrix.TAIL), ""]
@@ -305,7 +306,7 @@ def write_tables(sets, labels, out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("roots", nargs="+", help="one or two matrix run folders")
+    ap.add_argument("roots", nargs="+", help="one to four matrix run folders")
     ap.add_argument("--labels", nargs="+", help="names for the run folders")
     ap.add_argument("--out", default="figures")
     a = ap.parse_args()
