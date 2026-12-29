@@ -42,7 +42,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, "../../firmware/codec-bench/build")
 SPEECH, NOISE, SILENCE, LOSS = range(4)
 CLOCK, WAIT_STATES = 170_000_000, 4             # the master's
-FIRMWARE_US = {"encode": 128.0, "decode": 11.7} # µ-law medians in the radio
+FIRMWARE_US = {"encode": 128.0, "decode": 11.7} # µ-law means in the radio
                                                 # firmware, figures/sections
 FREE_RAM = 112 * 1024 - 50428                   # master bf1a02e2, DECISIONS S11
 HEAP_SPARE = 18432                              # of its FreeRTOS heap, never used
@@ -329,7 +329,7 @@ encoding plus decoding took longer than the frame lasts, over all signals.
 difference, {front:.0f} µs per 10 ms ({front / 100:.1f} % CPU), is the filtering before the \
 encoder, which Opus or Codec2 would need on top of their figures.
 
-Check against the radio firmware (medians of the matrix): encode {full['enc']:.0f} µs here, \
+Check against the radio firmware (means over the matrix): encode {full['enc']:.0f} µs here, \
 {FIRMWARE_US['encode']:.0f} there; decode {full['dec']:.1f} here, {FIRMWARE_US['decode']} there.
 
 ## Memory
