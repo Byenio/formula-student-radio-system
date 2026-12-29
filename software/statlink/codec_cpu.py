@@ -233,7 +233,7 @@ def figure(res, cases, out):
     axes[0].barh(pos, enc, height=0.6, color=SERIES[0], edgecolor=SURFACE, label="Encode")
     axes[0].barh(pos, dec, left=enc, height=0.6, color=SERIES[1], edgecolor=SURFACE,
                  label="Decode")
-    axes[0].plot(worst, pos, "|", color=INK, markersize=9, label="Slowest frame")
+    axes[0].plot(worst, pos, "|", color=INK, markersize=9, label="(Slowest frame)")
     for y, m, w in zip(pos, enc + dec, worst):
         axes[0].annotate(f"{m:.1f} ({w:.1f})", (max(m, w), y), xytext=(5, 0), va="center",
                          textcoords="offset points", fontsize=7, color=INK)
@@ -249,7 +249,7 @@ def figure(res, cases, out):
     axes[0].invert_yaxis()
     axes[0].set_xlim(0, 1.35 * worst.max())
     axes[1].set_xlim(0, 1.18 * (state + stack).max())
-    axes[0].set_title("CPU, both directions, %: mean (slowest)", loc="left", color=INK, fontsize=9)
+    axes[0].set_title("CPU, both directions, %", loc="left", color=INK, fontsize=9)
     axes[1].set_title("RAM, KB", loc="left", color=INK, fontsize=9)
     for ax in axes:
         style_axis(ax)
@@ -257,7 +257,7 @@ def figure(res, cases, out):
     for ax, x0 in zip(axes, (0.45, 0.82)):
         fig.legend(*ax.get_legend_handles_labels(), frameon=False, ncol=3, fontsize=8,
                    labelcolor=INK2, loc="lower center", bbox_to_anchor=(x0, 0),
-                   columnspacing=1.0, handlelength=1.2)
+                   columnspacing=1.0, handlelength=1.0)
     save(fig, out, "codec_cpu")
 
 
