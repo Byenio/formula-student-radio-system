@@ -85,6 +85,17 @@ add_compile_definitions(
         USE_PWR_DIRECT_SMPS_SUPPLY
 )
 
+# --- Experiment defines -------------------------------------------------------
+# Extra defines for one-off builds, as a ;-list, same option as on the boards.
+# Never through CMAKE_C_FLAGS: that would replace the toolchain's CPU flags.
+# Example, with the master built with RS485_BENCH_BAUD=1000000U to match:
+#     cmake --preset RelWithDebInfo -B build/baud_1m -DFW_DEFS="BB_DIFF_BAUD=1000000U"
+set(FW_DEFS "" CACHE STRING "Extra compile definitions for experiment builds (;-list)")
+if(FW_DEFS)
+  message(WARNING "Experiment defines: ${FW_DEFS} -- not the default build")
+  add_compile_definitions(${FW_DEFS})
+endif()
+
 # --- Include paths ------------------------------------------------------------
 include_directories(
         CM7/Core/Inc
