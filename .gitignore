@@ -68,3 +68,6 @@ sw06_canapka/
 !README.md
 docs/
 __pycache__/
+
+# trial runs of codec_quality.py on demo speech, not results
+software/statlink/figures/codec_quality_demo/
