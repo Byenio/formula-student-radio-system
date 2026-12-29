@@ -2,24 +2,25 @@
 """
 telem_load.py -- telemetry under load: does the radio keep up with bursts?
 
-    uv run python telem_load.py record <master ST-LINK port> <slave USB port>
+    uv run python telem_load.py record <ST-LINK port> <slave USB port>
     uv run python telem_load.py <run folder>
 
-Records both ends at once with one ST-LINK: statlink on the master, and the
-packets the slave passes to the PC over its own USB port. radio_station must
-be closed. Start with the sim in its steady state, then during the recording
+Records the packets the slave passes to the PC over its own USB port, and
+statlink on whichever board the ST-LINK is on. radio_station must be closed.
+Start with the sim in its steady state, then during the recording
 
     1. leave it alone for a minute (200 records/s)
     2. press the Nucleo's B1: burst mode, 1 s at 1000 records/s, 1 s at 5
     3. a minute later key the driver's PTT
+    4. a minute later press B1 again: steady traffic with voice, as in S5
 
-It stops by itself after a minute of step 3. Nothing has to be timed: the
+It stops by itself after two minutes of step 4. Nothing has to be timed: the
 analysis reads each phase from the data. The sim puts a 16-bit counter and its
 own clock in every CANLOG record, so offered rate, loss and queueing delay
 come from the records themselves.
 
 The run folder holds usb.bin (the byte stream), usb_times.csv (when each byte
-offset arrived), meta.json and the master's statlink run.
+offset arrived), meta.json and the statlink run.
 """
 import argparse
 import csv
@@ -39,10 +40,7 @@ from usb_rssi import frames
 HERE = os.path.dirname(os.path.abspath(__file__))
 DLC = (0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64)
 AUDIO, TELEM, PTT_FLAG = 0x1, 0x3, 0x01                 # link_proto.h
-PHASE_S = 65
-MASTER = ("rs485.frames", "sched.telem_sent", "sched.telem_aggr", "sched.audio_sent",
-          "sched.audio_yielded", "rs485.queue_full", "rs485.bad_crc", "rs485.resyncs",
-          "radio.tx_timeouts", "audio.tx_dropped")
+PHASES = {"steady": 60, "burst": 65, "burst + driver PTT": 65, "steady + driver PTT": 125}   # s
 
 
 def records(payload):
@@ -58,16 +56,16 @@ def records(payload):
         i = end
 
 
-def record(master, slave, root, tag):
+def record(probe, slave, root, tag):
     import serial
     run = os.path.join(root, f"{time.strftime('%Y%m%d-%H%M%S')}_{tag}")
     os.makedirs(run)
     ser = serial.Serial(slave, 115200, timeout=0.05, exclusive=True)
     ser.reset_input_buffer()
-    log = subprocess.Popen([sys.executable, os.path.join(HERE, "statlink.py"), master, "--board",
-                            "master", "--tag", tag, "--out", run, "--duration", "1800", "--quiet"])
-    buf, offset, phase, seen, recent = bytearray(), 0, 0, 0.0, []
-    names = ("steady", "burst", "burst + driver PTT")
+    log = subprocess.Popen([sys.executable, os.path.join(HERE, "statlink.py"), probe, "--board",
+                            "board", "--tag", tag, "--out", run, "--duration", "1800", "--quiet"])
+    buf, offset, recent = bytearray(), 0, []
+    spent, ptt, burst_at, heard = dict.fromkeys(PHASES, 0.0), False, 0.0, 0.0
     start = last = time.time()
     print(f"{run}: recording", flush=True)
     try:
@@ -82,23 +80,25 @@ def record(master, slave, root, tag):
                 offset += len(data)
                 times.write(f"{offset},{now:.4f}\n")
                 buf += data
-                ptt = None
                 for p in frames(buf):
                     if p[0] & 0x0F == TELEM:
                         recent.append((now, sum(1 for _ in records(p[4:]))))
                         ptt = bool(p[3] & PTT_FLAG)
-                recent = [r for r in recent if now - r[0] < 2.5]
-                peak = sum(n for t, n in recent if now - t < 0.5)       # 100 steady, 500 burst
-                if peak > 250:
-                    if phase == 0:
-                        phase, seen = 1, 0.0
-                if phase == 1 and ptt:
-                    phase, seen = 2, 0.0
-                was, seen = seen, seen + now - last
+                        if not heard:
+                            print("telemetry arrives, steady phase started", flush=True)
+                        heard = now
+                recent = [r for r in recent if now - r[0] < 0.5]
+                if sum(n for _, n in recent) > 250:         # 100 steady, 500 in a burst
+                    burst_at = now
+                phase = ("burst" if now - burst_at < 2.5 else "steady") + " + driver PTT" * ptt
+                if heard:                                   # nothing counts before the sim runs
+                    was, spent[phase] = spent[phase], spent[phase] + now - last
+                else:
+                    was = spent[phase]
                 last = now
-                if was < PHASE_S <= seen:
-                    print(f"{names[phase]}: {PHASE_S} s done", flush=True)
-                    if phase == 2:
+                if was < PHASES[phase] <= spent[phase]:
+                    print(f"{phase}: {PHASES[phase]} s done", flush=True)
+                    if all(spent[p] >= t for p, t in PHASES.items()):
                         break
     finally:
         log.send_signal(signal.SIGINT)          # it closes its files on Ctrl-C
@@ -150,6 +150,10 @@ def phases(pkts, recs):
     out = {"steady": (recs[0, 0], min(b0, p0, end) - 2),
            "burst": (b0, min(p0, end) - 0.5),
            "burst + driver PTT": (p0 + 0.5, end)}
+    last = recs[burst, 0][-1] if burst.any() else np.inf
+    if end - last > 5:                              # B1 pressed again
+        out["burst + driver PTT"] = (p0 + 0.5, last)
+        out["steady + driver PTT"] = (last + 1.5, end)
     return {k: v for k, v in out.items() if v[1] - v[0] > 5}, burst
 
 
@@ -161,22 +165,35 @@ def loss(recs):
     return offered, offered - len(r)
 
 
-def master_side(run, t0, t1):
-    path = glob.glob(f"{run}/*_master_*")[0]
+def board_side(run, t0, t1):
+    """The statlink board's counters and times in one phase."""
+    path, = (os.path.dirname(p) for p in glob.glob(f"{run}/*/meta.json"))
     with open(glob.glob(f"{path}/samples_*.csv")[0]) as fh:
         rows = [r for r in csv.DictReader(fh) if t0 <= float(r["host_time"]) <= t1]
     dt = float(rows[-1]["host_time"]) - float(rows[0]["host_time"])
-    out = {k: int(rows[-1][k]) - int(rows[0][k]) for k in MASTER}
-    out["phy"] = rows[0]["radio.phy"]
+    delta = lambda k: int(rows[-1][k]) - int(rows[0][k])
     with open(f"{path}/perf.csv") as fh:
-        air = [r for r in csv.DictReader(fh)
-               if r["section"] == "radio.airtime" and t0 <= float(r["host_time"]) <= t1]
-    out["air"] = [float(r["util_pct"]) for r in air]
+        perf = [r for r in csv.DictReader(fh)
+                if t0 <= float(r["host_time"]) <= t1 and int(r["count"])]
+    phy = rows[0]["radio.phy"]
+    if "sched.telem_sent" not in rows[0]:           # slave
+        relay = [float(r["max_us"]) for r in perf if r["section"] == "relay"]
+        return phy, {"slave CRC errors": delta("radio.crc_err"),
+                     "slave USB queue full": delta("usb.tx_ring_full"),
+                     "slave relay pass, longest µs": f"{max(relay):.0f}",
+                     "typical longest µs": f"{np.median(relay):.0f}"}
+    air = [float(r["util_pct"]) for r in perf if r["section"] == "radio.airtime"]
     with open(f"{path}/tasks.csv") as fh:
         idle = [float(r["cpu_pct"]) for r in csv.DictReader(fh)
                 if r["task"] == "IDLE" and t0 <= float(r["host_time"]) <= t1]
-    out["cpu"] = 100 - np.mean(idle)
-    return out, dt
+    merged = delta("sched.telem_aggr")
+    return phy, {"payloads merged": merged,
+                 "merged %": f"{100 * merged / delta('rs485.frames'):.2f}",
+                 "queue full": delta("rs485.queue_full"),
+                 "RS-485 errors": delta("rs485.bad_crc") + delta("rs485.resyncs"),
+                 "voice/s": f"{delta('sched.audio_sent') / dt:.1f}",
+                 "on air %": f"{np.mean(air):.1f}", "peak on air %": f"{max(air):.1f}",
+                 "master CPU %": f"{100 - np.mean(idle):.1f}"}
 
 
 def analyse(run, out):
@@ -194,7 +211,7 @@ def analyse(run, out):
     rest = low[:, 1] - np.polyval(fit, low[:, 0])       # the oscillator also wanders
     lag -= np.polyval(fit, recs[:, 0]) + np.interp(recs[:, 0], low[:, 0], rest)
 
-    link, board, voices = [], [], "No voice in this run."
+    link, board, voices = [], [], []
     for name, (t0, t1) in found.items():
         sel = (recs[:, 0] >= t0) & (recs[:, 0] <= t1)
         offered, lost = loss(recs[sel])
@@ -206,7 +223,7 @@ def analyse(run, out):
             d = lag[s]
             link.append((name, part, int(s.sum()), f"{np.median(d):.0f}",
                          f"{np.percentile(d, 95):.0f}", f"{d.max():.0f}"))
-        m, dt = master_side(run, t0, t1)
+        phy, m = board_side(run, t0, t1)
         v = voice[(voice[:, 0] >= t0) & (voice[:, 0] <= t1)]
         if len(v) > 100:
             miss = (np.diff(v[:, 1]) - 1) % 256
@@ -219,7 +236,7 @@ def analyse(run, out):
                       - np.searchsorted(recs[:, 0], v[1:, 0] - .15))
             hi, lo = (100 * miss[s].sum() / (miss[s].sum() + s.sum())
                       for s in (around > 200, around < 20))
-            voices = (f"{name}: **{int(miss.sum())} of {int(miss.sum()) + len(v)} voice packets "
+            voices.append(f"{name}: **{int(miss.sum())} of {int(miss.sum()) + len(v)} voice packets "
                       f"lost ({100 * miss.sum() / (miss.sum() + len(v)):.1f} %)**: "
                       f"{hi:.1f} % during bursts, {lo:.1f} % between them. Of "
                       f"{int((miss > 0).sum())} gaps, {int((miss[near] > 0).sum())} have telemetry "
@@ -227,21 +244,20 @@ def analyse(run, out):
                       f"lost, {int(single.sum())} received; longer ones: "
                       f"{int(tgap[~quiet].sum())} lost, {int((~single).sum())} received.")
         board.append((name, f"{span:.0f}", offered, lost, f"{100 * lost / offered:.2f}",
-                      len(p), gaps, f"{p[:, 4].mean():.1f}", m["sched.telem_aggr"],
-                      f"{100 * m['sched.telem_aggr'] / m['rs485.frames']:.2f}",
-                      m["rs485.queue_full"], m["rs485.bad_crc"] + m["rs485.resyncs"],
-                      f"{m['sched.audio_sent'] / dt:.1f}", f"{np.mean(m['air']):.1f}",
-                      f"{max(m['air']):.1f}", f"{m['cpu']:.1f}"))
+                      len(p), gaps, f"{p[:, 4].mean():.1f}", *m.values()))
+    head = ["phase", "s", "records offered", "lost", "lost %", "air packets", "packets lost",
+            "records/packet", *m]
+    voices = "\n\n".join(voices) or "No voice in this run."
     text = f"""# Telemetry under load
 
-Run `{os.path.basename(run.rstrip('/'))}`, radio.phy {m['phy']} (0 GFSK, 3 FLRC).
+Run `{os.path.basename(run.rstrip('/'))}`, radio.phy {phy} (0 GFSK, 3 FLRC).
 
-{md_table(["phase", "s", "records offered", "lost", "lost %", "air packets", "packets lost", "records/packet", "payloads merged", "merged %", "queue full", "RS-485 errors", "voice/s", "on air %", "peak on air %", "master CPU %"], board)}
+{md_table(head, board)}
 
 {voices}
 
 Records and losses are counted at the PC from the sim's own counter, so they cover the whole \
-way: RS-485, master, air, slave, USB. The rest are the master's counters. Merged: RS-485 \
+way: RS-485, master, air, slave, USB. The columns after records/packet come from statlink. Merged: RS-485 \
 payloads added to an air packet that already had one. Peak on air: highest statlink window.
 
 Delay from the record's timestamp in the sim to its arrival at the PC, above the fastest \
@@ -255,7 +271,9 @@ sim's own batching, up to 20 ms.
         fh.write(text)
     print(text)
 
-    name = list(found)[-1]
+    name = next((n for n in reversed(found) if n.startswith("burst")), None)
+    if name is None:
+        return
     t0, t1 = found[name]
     sel = (recs[:, 0] >= t0) & (recs[:, 0] <= t1)
     start = recs[sel & burst, 1][0] + 1500
@@ -288,13 +306,13 @@ sim's own batching, up to 20 ms.
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("what", help="'record', or a run folder to analyse")
-    ap.add_argument("ports", nargs="*", help="record: master ST-LINK port, slave USB port")
+    ap.add_argument("ports", nargs="*", help="record: ST-LINK port, slave USB port")
     ap.add_argument("--tag", default="load")
     ap.add_argument("--root", default="runs_load")
     ap.add_argument("--out", default="figures/telem_load")
     a = ap.parse_args()
     if a.what == "record":
         if len(a.ports) != 2:
-            ap.error("record needs the master's ST-LINK port and the slave's USB port")
+            ap.error("record needs the ST-LINK port and the slave's USB port")
         a.what = record(*a.ports, a.root, a.tag)
     analyse(a.what, a.out)
