@@ -19,7 +19,9 @@ Where each number comes from:
                        recorded and kept in its flash.json
   check                the packets the board made are decoded again by the PC's
                        own libopus/libcodec2 and compared with what the board
-                       decoded, so a fast but broken codec can't pass
+                       decoded, so a fast but broken codec can't pass. The PC's
+                       encoders get the same speech too, to see whether they can
+                       stand in for the board's in a listening test
 """
 import argparse
 import ctypes as C
@@ -197,6 +199,57 @@ def checks(cases, speech):
     return rows
 
 
+def pc_encode(case, speech):
+    """The PC's encoder with the board's settings: packets, their audio, lag in samples."""
+    n, k = case["n"], len(case["packets"])
+    frames = [(C.c_int16 * n)(*speech[i * n:(i + 1) * n].tolist()) for i in range(k)]
+    words, packets, audio = case["name"].split(), [], []
+    if words[0] == "codec2":
+        enc = Codec2(words[1])
+        buf = (C.c_ubyte * enc.size)()
+        for f in frames:
+            enc.lib.codec2_encode(enc.st, buf, f)
+            packets.append(bytes(buf))
+        return packets, None, 0                 # random phases: no waveform to compare
+    vbr = "vbr" in words
+    enc = Opus(n // 8, int(words[1][:-1]) * 1000,
+               Opus.LOWDELAY if "lowdelay" in words else Opus.VOIP)
+    for req, val in ((4006, int(vbr)), (4010, int(words[-1][1:]))):     # VBR, complexity
+        if enc.lib.opus_encoder_ctl(enc.enc, C.c_int(req), C.c_int(val)) != 0:
+            sys.exit(f"{case['name']}: the PC's Opus refused a setting")
+    cap = case["size"]
+    buf, pcm = (C.c_ubyte * cap)(), (C.c_int16 * n)()
+    for f in frames:
+        size = enc.lib.opus_encode(enc.enc, f, n, buf, cap)
+        if size <= 0 or enc.lib.opus_decode(enc.dec, buf, size, pcm, n, 0) != n:
+            sys.exit(f"{case['name']}: the PC's Opus failed")
+        packets.append(bytes(buf[:size]))
+        audio.append(np.array(pcm, dtype=np.int16))
+    return packets, np.concatenate(audio), round(enc.lookahead_ms * 8)
+
+
+def encoder_checks(cases, speech):
+    """Rows: does the PC's encoder stand in for the board's in a listening test?"""
+    def snr(audio, lag):
+        ref = speech[:len(audio) - lag].astype(float)
+        return level_db(ref) - level_db(audio[lag:] - ref)
+
+    rows = []
+    for c in cases.values():
+        if not c["dump"] or c["name"].startswith("mulaw"):
+            continue
+        packets, audio, lag = pc_encode(c, speech)
+        same = sum(a == b for a, b in zip(packets, c["packets"]))
+        row = [c["name"], f"{same} of {len(packets)}"]
+        if audio is None:
+            row += ["-", "-"]
+        else:
+            got = np.concatenate(c["audio"])
+            row += [f"{snr(got, lag):.1f}", f"{snr(audio, lag):.1f}"]
+        rows.append(row)
+    return rows
+
+
 # --- results ---------------------------------------------------------------
 def figures_of(c):
     us = {s: v[:, :2] / CLOCK * 1e6 for s, v in c["cost"].items()}
@@ -283,10 +336,12 @@ def main():
     speech = np.fromfile(a.speech, "<i2")
     ok = md_table(["codec", "lag ms", "envelope match", "level dB", "PC decodes the same packets"],
                   checks(cases, speech))
+    enc = md_table(["codec", "same packets", "board SNR dB", "PC SNR dB"],
+                   encoder_checks(cases, speech))
     stack = md_table(["codec", "stack: create", "encode", "decode", "state"],
                      [(c["name"], *c["stack"], c["state"]) for c in cases.values()])
     if head["clock"] == 0:                      # QEMU: no cycle counter
-        print(ok, stack, "emulator run: no times, nothing written", sep="\n\n")
+        print(ok, enc, stack, "emulator run: no times, nothing written", sep="\n\n")
         return
     if head["clock"] != CLOCK or head["acr"] & 0xF != WAIT_STATES:
         sys.exit(f"clock {head['clock']}, FLASH_ACR {head['acr']:#x}: not the master's settings")
@@ -349,6 +404,14 @@ Stack is the codec's own; a task needs its frames and saved registers on top.
 First 3 s of speech, decoded on the board. Level is output minus input.
 
 {ok}
+
+## Can the PC's encoder stand in for the board's
+
+The same 3 s encoded by the PC's libraries (Opus in float there, fixed point on the board) \
+with the same settings. SNR is against the original speech, so it compares the two encoders; \
+it is not a quality score.
+
+{enc}
 """
     os.makedirs(a.out, exist_ok=True)
     with open(f"{a.out}/codec_cpu.md", "w") as fh:
