@@ -11,11 +11,11 @@ the PC (gcc) and fed tones; those points are the markers in the figure.
 
 Driver -> pit: C122/R117 high-pass, preamp (R120 || C123 over R121 + C124),
 R118/C121 low-pass, ADC at 16 kHz, FIR, every second sample, 300 Hz high-pass.
-Pit -> driver: 8 kHz samples held by the DAC (sinc), R123/C129 low-pass.
+Pit -> driver: 8 kHz samples held by the DAC (sinc), R123/C129 low-pass, output
+capacitor C128 into R124 + the 32 ohm headset (high-pass).
 
-Left out: microphone, headset, PC sound card, op-amp bandwidth. The output
-capacitor C128 (22 uF) makes one more high-pass with the headset, whose
-impedance isn't recorded (32 ohm would put it at 172 Hz).
+Left out: microphone, headset response, PC sound card, op-amp bandwidth, and
+C128 losing capacitance under its DC bias, which would move that high-pass up.
 
 0 dB is the flat gain: preamp 1 + R120/R121, everything else 1.
 Above 4 kHz the driver's curve shows how strongly a tone gets in; it comes out
@@ -39,6 +39,7 @@ R120, C123 = 47e3, 1e-9
 R121, C124 = 4.7e3, 470e-9
 R118, C121 = 330, 100e-9
 R123, C129 = 1e3, 47e-9
+R124, R125, C128, HEADSET = 10, 10e3, 22e-6, 32
 
 
 def db(h):
@@ -91,8 +92,14 @@ def driver(f, r121=R121):
     return mic_analog(f, r121) * fir(f) * highpass(f)
 
 
+def output_cap(f):
+    s = 2j * np.pi * np.asarray(f)
+    load = 1 / (1 / R125 + 1 / (R124 + HEADSET))
+    return s * load * C128 / (1 + s * load * C128)
+
+
 def pit(f):
-    return hold(f) * lowpass(f, R123, C129)
+    return hold(f) * lowpass(f, R123, C129) * output_cap(f)
 
 
 # --- the real codec, compiled for the PC ----------------------------------------
@@ -139,7 +146,8 @@ def figure(marks):
          driver(f)),
         ("Pit → driver: decoded samples to headset output",
          [("DAC hold at 8 kHz", hold(f)),
-          ("speaker low-pass (analogue)", lowpass(f, R123, C129))], pit(f))]
+          ("speaker low-pass (analogue)", lowpass(f, R123, C129)),
+          ("output capacitor into 32 Ω", output_cap(f))], pit(f))]
     for ax, (title, parts, total) in zip(axes, panels):
         ax.axvspan(300, 3400, color=MUTED, alpha=0.10, linewidth=0)
         for (lab, h), c in zip(parts, SERIES):
@@ -188,6 +196,7 @@ def main():
         ["**driver → pit**"] + cell(driver(pts)),
         ["DAC hold"] + cell(hold(pts)),
         ["speaker low-pass"] + cell(lowpass(pts, R123, C129)),
+        ["output capacitor"] + cell(output_cap(pts)),
         ["**pit → driver**"] + cell(pit(pts))])
     t2 = md_table(["tone, Hz", "computed, dB", "firmware code, dB"],
                   [(f"{a:.0f}", f"{b:.1f}", f"{c:.1f}") for a, b, c in zip(fm, calc, gm)])
@@ -196,7 +205,7 @@ def main():
              *(f"{x:.0f}" for x in band(lambda q: driver(q, r), ff)))
             for n, r in (("1k (schematic)", 1e3), ("4k7 (fitted)", 4.7e3),
                          ("22k (suggested, H12)", 22e3))]
-    rows.append(("pit → driver", "1.0", "-", f"{band(pit, ff)[1]:.0f}", "-"))
+    rows.append(("pit → driver", "1.0", *(f"{x:.0f}" for x in band(pit, ff))))
     t3 = md_table(["path", "preamp gain", "-3 dB from, Hz", "to, Hz", "peak at, Hz"], rows)
     ref = db(driver(np.array([1000.])))[0]
     al = np.array([4600, 5000, 6000, 7000.])
