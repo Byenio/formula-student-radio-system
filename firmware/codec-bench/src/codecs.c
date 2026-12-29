@@ -4,7 +4,9 @@
   * @brief   mu-law, Opus and Codec2 behind one interface.
   *
   * The settings match step 1 of the comparison (software/statlink/codec_air.py):
-  * 8 kHz mono, constant bitrate, one codec frame per radio packet.
+  * 8 kHz mono, one codec frame per radio packet, constant bitrate. Opus also runs
+  * at variable bitrate (VBR): to fill a constant packet exactly, its encoder
+  * repeats the quantisation up to 6 times per frame, and with VBR it doesn't.
   *
   * All codec state comes from one static arena that is emptied on every open,
   * so its peak fill level is the state's exact size and nothing uses the C heap.
@@ -71,15 +73,16 @@ static void ulaw_before(const int16_t *pcm)
   }
 }
 
-static void ulaw_full_encode(const int16_t *pcm, uint8_t *packet)
+static uint32_t ulaw_full_encode(const int16_t *pcm, uint8_t *packet)
 {
   (void)pcm;
   AudioCodec_EncodeFrame(adc, 160U, packet, 80U);
+  return 80U;
 }
 
-static void ulaw_full_decode(const uint8_t *packet, int16_t *pcm)
+static void ulaw_full_decode(const uint8_t *packet, uint32_t len, int16_t *pcm)
 {
-  (void)pcm;
+  (void)pcm; (void)len;
   AudioCodec_DecodeFrame(packet, 80U, dac, 160U);
 }
 
@@ -91,18 +94,20 @@ static void ulaw_after(int16_t *pcm)
   }
 }
 
-static void ulaw_encode(const int16_t *pcm, uint8_t *packet)
+static uint32_t ulaw_encode(const int16_t *pcm, uint8_t *packet)
 {
   for (uint32_t i = 0U; i < 80U; i++) { packet[i] = AudioCodec_MuLawEncode(pcm[i]); }
+  return 80U;
 }
 
-static void ulaw_decode(const uint8_t *packet, int16_t *pcm)
+static void ulaw_decode(const uint8_t *packet, uint32_t len, int16_t *pcm)
 {
+  (void)len;
   for (uint32_t i = 0U; i < 80U; i++) { pcm[i] = AudioCodec_MuLawDecode(packet[i]); }
 }
 
 /* ==========================================================================
-   Opus: arg = bitrate, application, complexity
+   Opus: arg = bitrate, application, complexity, VBR
    ========================================================================== */
 
 #if BENCH_OPUS
@@ -110,7 +115,8 @@ static void ulaw_decode(const uint8_t *packet, int16_t *pcm)
 static OpusEncoder *enc;
 static OpusDecoder *dec;
 static uint16_t     opus_frame;
-static uint16_t     opus_packet;
+static uint16_t     opus_packet;      /* exact size, or 0 for VBR */
+static uint16_t     opus_cap;
 
 /* Opus calls this instead of fprintf + abort (OVERRIDE_celt_fatal). */
 void celt_fatal(const char *str, const char *file, int line)
@@ -129,29 +135,36 @@ static void opus_open(const codec_case_t *c)
   dec = arena_take((size_t)opus_decoder_get_size(1));
   codec_state_dec = arena_used - codec_state_enc;
   opus_frame  = c->frame;
-  opus_packet = c->packet;
+  opus_packet = (c->arg[3] != 0) ? 0U : c->packet;
+  opus_cap    = (c->arg[3] != 0) ? c->packet : MAX_PACKET;
 
   check(opus_encoder_init(enc, 8000, 1, (int)c->arg[1]) == OPUS_OK);
   check(opus_encoder_ctl(enc, OPUS_SET_BITRATE(c->arg[0])) == OPUS_OK);
-  check(opus_encoder_ctl(enc, OPUS_SET_VBR(0)) == OPUS_OK);
+  check(opus_encoder_ctl(enc, OPUS_SET_VBR(c->arg[3])) == OPUS_OK);
   check(opus_encoder_ctl(enc, OPUS_SET_COMPLEXITY(c->arg[2])) == OPUS_OK);
   check(opus_decoder_init(dec, 8000, 1) == OPUS_OK);
 }
 
-static void opus_enc_frame(const int16_t *pcm, uint8_t *packet)
+static uint32_t opus_enc_frame(const int16_t *pcm, uint8_t *packet)
 {
-  check(opus_encode(enc, pcm, opus_frame, packet, (opus_int32)MAX_PACKET) == opus_packet);
+  const int len = opus_encode(enc, pcm, opus_frame, packet, opus_cap);
+  check((len > 0) && ((opus_packet == 0U) || (len == opus_packet)));
+  return (len > 0) ? (uint32_t)len : 0U;
 }
 
-static void opus_dec_frame(const uint8_t *packet, int16_t *pcm)
+static void opus_dec_frame(const uint8_t *packet, uint32_t len, int16_t *pcm)
 {
-  check(opus_decode(dec, packet, (packet != NULL) ? opus_packet : 0,
+  check(opus_decode(dec, packet, (packet != NULL) ? (int)len : 0,
                     pcm, opus_frame, 0) == opus_frame);
 }
 
-#define OPUS(label, ms, bytes, rate, app, cplx, dump_)                          \
-  { "opus " label " c" #cplx, (ms) * 8U, (bytes), (dump_), opus_open,           \
-    opus_enc_frame, opus_dec_frame, NULL, NULL, { (rate), (app), (cplx) } }
+/* Lost packets only cost decoder time, so one case per setting runs them. */
+#define OPUS(label, ms, bytes, rate, app, cplx, vbr, dump_)                     \
+  { "opus " label " c" #cplx, (ms) * 8U, (bytes), (dump_), ((cplx) == 0),       \
+    opus_open, opus_enc_frame, opus_dec_frame, NULL, NULL,                      \
+    { (rate), (app), (cplx), (vbr) } }
+#define CBR 0
+#define VBR 1
 #define VOIP      OPUS_APPLICATION_VOIP
 #define LOWDELAY  OPUS_APPLICATION_RESTRICTED_LOWDELAY
 
@@ -164,6 +177,7 @@ static void opus_dec_frame(const uint8_t *packet, int16_t *pcm)
 #if BENCH_C2
 
 static struct CODEC2 *c2;
+static uint32_t       c2_packet;
 
 /* Codec2 allocates its state on create and, in mode 700C, also some scratch in
    every frame. Scratch is given back in one go once all of it has been freed;
@@ -213,24 +227,27 @@ static void c2_open(const codec_case_t *c)
   c2_scratch = 0U;
   c2 = codec2_create((int)c->arg[0]);     /* one state for both directions */
   if (c2 == NULL) { Bench_Panic("codec2_create"); }
+  c2_packet = c->packet;
   c2_state  = arena_used;
   c2_opened = true;
   if ((codec2_samples_per_frame(c2) != c->frame) ||
       (codec2_bytes_per_frame(c2) != c->packet)) { codec_errors++; }
 }
 
-static void c2_encode(const int16_t *pcm, uint8_t *packet)
+static uint32_t c2_encode(const int16_t *pcm, uint8_t *packet)
 {
   codec2_encode(c2, packet, (short *)pcm);
+  return c2_packet;
 }
 
-static void c2_decode(const uint8_t *packet, int16_t *pcm)
+static void c2_decode(const uint8_t *packet, uint32_t len, int16_t *pcm)
 {
+  (void)len;
   codec2_decode(c2, pcm, packet);
 }
 
 #define C2(label, ms, bytes, mode)                                              \
-  { "codec2 " label, (ms) * 8U, (bytes), true, c2_open,                         \
+  { "codec2 " label, (ms) * 8U, (bytes), true, false, c2_open,                         \
     c2_encode, c2_decode, NULL, NULL, { (mode) } }
 
 #endif /* BENCH_C2 */
@@ -239,37 +256,36 @@ static void c2_decode(const uint8_t *packet, int16_t *pcm)
 
 const codec_case_t codec_cases[] =
 {
-  { "mulaw full",       80U, 80U, true,  ulaw_open, ulaw_full_encode,
+  { "mulaw full",       80U, 80U, true,  false, ulaw_open, ulaw_full_encode,
     ulaw_full_decode, ulaw_before, ulaw_after, { 0 } },
-  { "mulaw companding", 80U, 80U, false, ulaw_open, ulaw_encode, ulaw_decode,
+  { "mulaw companding", 80U, 80U, false, false, ulaw_open, ulaw_encode, ulaw_decode,
     NULL, NULL, { 0 } },
 
 #if BENCH_OPUS
-  /* The main candidate at every complexity ... */
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 0, false),
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 1, false),
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 2, false),
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 3, false),
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 4, false),
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 5, true),
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 6, false),
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 7, false),
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 8, false),
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 9, false),
-  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 10, false),
-  /* ... the other step 1 settings at the lowest, middle and highest. */
-  OPUS("16k 10ms", 10U, 20U, 16000, VOIP, 0, false),
-  OPUS("16k 10ms", 10U, 20U, 16000, VOIP, 5, true),
-  OPUS("16k 10ms", 10U, 20U, 16000, VOIP, 10, false),
-  OPUS("12k 20ms", 20U, 30U, 12000, VOIP, 0, false),
-  OPUS("12k 20ms", 20U, 30U, 12000, VOIP, 5, true),
-  OPUS("12k 20ms", 20U, 30U, 12000, VOIP, 10, false),
-  OPUS("24k 20ms", 20U, 60U, 24000, VOIP, 0, false),
-  OPUS("24k 20ms", 20U, 60U, 24000, VOIP, 5, true),
-  OPUS("24k 20ms", 20U, 60U, 24000, VOIP, 10, false),
-  OPUS("32k 10ms lowdelay", 10U, 40U, 32000, LOWDELAY, 0, false),
-  OPUS("32k 10ms lowdelay", 10U, 40U, 32000, LOWDELAY, 5, true),
-  OPUS("32k 10ms lowdelay", 10U, 40U, 32000, LOWDELAY, 10, false),
+  /* The main candidate. At 8 kHz Opus's complexities 4-5, 6-7 and 8-10 are the
+     same settings (silk/control_codec.c): identical packets. */
+  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 0, CBR, true),
+  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 1, CBR, false),
+  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 2, CBR, false),
+  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 5, CBR, true),
+  OPUS("16k 20ms", 20U, 40U, 16000, VOIP, 8, CBR, false),
+  /* The same at variable bitrate, at most one packet of today's size. */
+  OPUS("16k 20ms vbr", 20U, 80U, 16000, VOIP, 0, VBR, true),
+  OPUS("16k 20ms vbr", 20U, 80U, 16000, VOIP, 1, VBR, false),
+  OPUS("16k 20ms vbr", 20U, 80U, 16000, VOIP, 2, VBR, true),
+  OPUS("16k 20ms vbr", 20U, 80U, 16000, VOIP, 5, VBR, true),
+  OPUS("16k 20ms vbr", 20U, 80U, 16000, VOIP, 8, VBR, false),
+  OPUS("16k 10ms vbr", 10U, 80U, 16000, VOIP, 0, VBR, true),
+  OPUS("16k 10ms vbr", 10U, 80U, 16000, VOIP, 5, VBR, false),
+  /* The other step 1 settings. */
+  OPUS("16k 10ms", 10U, 20U, 16000, VOIP, 0, CBR, true),
+  OPUS("16k 10ms", 10U, 20U, 16000, VOIP, 5, CBR, false),
+  OPUS("12k 20ms", 20U, 30U, 12000, VOIP, 0, CBR, true),
+  OPUS("12k 20ms", 20U, 30U, 12000, VOIP, 5, CBR, false),
+  OPUS("24k 20ms", 20U, 60U, 24000, VOIP, 0, CBR, true),
+  OPUS("24k 20ms", 20U, 60U, 24000, VOIP, 5, CBR, false),
+  OPUS("32k 10ms lowdelay", 10U, 40U, 32000, LOWDELAY, 0, CBR, true),
+  OPUS("32k 10ms lowdelay", 10U, 40U, 32000, LOWDELAY, 5, CBR, false),
 #endif
 
 #if BENCH_C2_3200
@@ -287,13 +303,3 @@ const codec_case_t codec_cases[] =
 };
 
 const uint32_t codec_case_count = sizeof(codec_cases) / sizeof(codec_cases[0]);
-
-bool Codec_HasPlc(const codec_case_t *c)
-{
-#if BENCH_OPUS
-  return (c->open == opus_open);
-#else
-  (void)c;
-  return false;
-#endif
-}

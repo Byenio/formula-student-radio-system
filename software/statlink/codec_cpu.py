@@ -26,6 +26,7 @@ import ctypes as C
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -67,18 +68,19 @@ def record(port, tag):
     with serial.Serial(port, 1_000_000, timeout=0.5) as ser:
         ser.reset_input_buffer()
         ser.readline()                          # probably half a line
-        print("waiting for a pass to begin (one takes about a minute) ...")
+        print("waiting for a pass to begin (reset the board to start one now) ...",
+              flush=True)
         while True:
             ln = ser.readline().decode("ascii", "replace")
-            if ln:
+            if re.match(r"[BCTPDSEX],.*\*[0-9a-f]{2}$", ln.strip()):
                 quiet = time.monotonic()
             elif time.monotonic() - quiet > 10:
-                sys.exit("10 s without data: right port? is codec-bench flashed?")
+                sys.exit("10 s without bench data: right port? is codec-bench flashed?")
             if ln.startswith("X,"):
                 sys.exit(f"the bench stopped: {ln.strip()}")
             if ln.startswith("B,"):
                 started, lines = True, []
-                print("recording", ln.strip())
+                print("recording", ln.strip(), flush=True)
             if started and ln:
                 lines.append(ln)
                 if ln.startswith("E,"):
@@ -97,7 +99,7 @@ def record(port, tag):
 # --- parse -----------------------------------------------------------------
 def parse(run):
     head, cases = None, {}
-    cost = defaultdict(list)                    # (case, signal): [(enc, dec)]
+    cost = defaultdict(list)                    # (case, signal): [(enc, dec, bytes)]
     summary, packets, audio = {}, defaultdict(list), defaultdict(list)
     ended = False
     with open(f"{run}/raw.txt") as fh:
@@ -110,12 +112,12 @@ def parse(run):
                 head = dict(git=f[1], type=f[2], clock=int(f[3]), acr=int(f[4]), gcc=f[5])
             elif kind == "C":
                 cases[int(f[0])] = dict(name=f[1], n=int(f[2]), size=int(f[3]),
-                                        dump=f[4] == "1", plc=f[5] == "1")
+                                        dump=f[4] == "1", loss=f[5] == "1")
             elif kind == "T":
                 key = int(f[0]), int(f[1])
                 if int(f[2]) != len(cost[key]):
                     sys.exit(f"raw.txt line {nr}: a frame is missing, record again")
-                cost[key].append((int(f[3]), int(f[4])))
+                cost[key].append(tuple(map(int, f[3:6])))
             elif kind == "P":
                 packets[int(f[0])].append(bytes.fromhex(f[2]))
             elif kind == "D":
@@ -128,7 +130,7 @@ def parse(run):
                 ended = True
             else:
                 sys.exit(f"raw.txt line {nr}: {body}")
-    want = {(c, s) for c in cases for s in range(4) if s != LOSS or cases[c]["plc"]}
+    want = {(c, s) for c in cases for s in range(4) if s != LOSS or cases[c]["loss"]}
     if not ended or set(summary) != want:
         sys.exit("raw.txt is not one complete pass")
     for key, s in summary.items():
@@ -197,11 +199,14 @@ def checks(cases, speech):
 
 # --- results ---------------------------------------------------------------
 def figures_of(c):
-    us = {s: v / CLOCK * 1e6 for s, v in c["cost"].items()}
+    us = {s: v[:, :2] / CLOCK * 1e6 for s, v in c["cost"].items()}
+    size = c["cost"][SPEECH][:, 2]
     every = np.concatenate(list(us.values()))
     frame = c["n"] / 8.0 * 1000                 # µs
     enc, dec = us[SPEECH].mean(axis=0)
     return dict(name=c["name"], frame=frame, enc=enc, dec=dec,
+                size=size.mean(), size_max=max(v[:, 2].max() for v in c["cost"].values()),
+                late=100 * np.mean(every[:, 0] + every[:, 1] > frame),
                 enc_max=every[:, 0].max(), dec_max=every[:, 1].max(),
                 cpu=(100 * enc / frame, 100 * dec / frame),
                 cpu_max=100 * every.max(axis=0).sum() / frame)
@@ -213,10 +218,13 @@ def flash_of(name, flash):
 
 
 LABELS = {"mulaw full": "µ-law, 10 ms (now)",
-          "opus 24k 20ms c5": "Opus 24k, 20 ms", "opus 16k 20ms c0": "Opus 16k, 20 ms, c0",
-          "opus 16k 20ms c5": "Opus 16k, 20 ms", "opus 16k 20ms c10": "Opus 16k, 20 ms, c10",
-          "opus 12k 20ms c5": "Opus 12k, 20 ms", "opus 16k 10ms c5": "Opus 16k, 10 ms",
-          "opus 32k 10ms lowdelay c5": "Opus 32k low-delay, 10 ms",
+          "opus 24k 20ms c0": "Opus 24k, 20 ms, c0",
+          "opus 16k 20ms c0": "Opus 16k, 20 ms, c0", "opus 16k 20ms c5": "Opus 16k, 20 ms, c5",
+          "opus 16k 20ms vbr c0": "Opus 16k VBR, 20 ms, c0",
+          "opus 16k 20ms vbr c2": "Opus 16k VBR, 20 ms, c2",
+          "opus 16k 20ms vbr c5": "Opus 16k VBR, 20 ms, c5",
+          "opus 16k 10ms c0": "Opus 16k, 10 ms, c0",
+          "opus 32k 10ms lowdelay c0": "Opus 32k low-delay, 10 ms, c0",
           "codec2 3200": "Codec2 3200, 20 ms", "codec2 2400": "Codec2 2400, 20 ms",
           "codec2 1300": "Codec2 1300, 40 ms", "codec2 700C": "Codec2 700C, 40 ms"}
 
@@ -289,11 +297,13 @@ def main():
     full, comp = res[0], res[1]
     front = full["enc"] - comp["enc"]           # filters and decimation, per 10 ms
     times = md_table(
-        ["codec", "frame ms", "encode µs", "slowest", "decode µs", "slowest",
-         "CPU encode %", "CPU decode %", "CPU both %", "slowest frame %"],
-        [(r["name"], f"{r['frame'] / 1000:.0f}", f"{r['enc']:.0f}", f"{r['enc_max']:.0f}",
+        ["codec", "bytes", "largest", "frame ms", "encode µs", "slowest", "decode µs",
+         "slowest", "CPU encode %", "CPU decode %", "CPU both %", "slowest frame %",
+         "frames too late %"],
+        [(r["name"], f"{r['size']:.0f}", r["size_max"], f"{r['frame'] / 1000:.0f}",
+          f"{r['enc']:.0f}", f"{r['enc_max']:.0f}",
           f"{r['dec']:.0f}", f"{r['dec_max']:.0f}", *(f"{v:.1f}" for v in r["cpu"]),
-          f"{sum(r['cpu']):.1f}", f"{r['cpu_max']:.1f}") for r in res])
+          f"{sum(r['cpu']):.1f}", f"{r['cpu_max']:.1f}", f"{r['late']:.1f}") for r in res])
     memory = md_table(
         ["codec", "flash", "state", "stack", "RAM: state + stack", "fits in free RAM"],
         [(label, "in the firmware" if key == "mulaw full" else flash_of(key, flash),
@@ -304,12 +314,14 @@ def main():
 
 Run `{os.path.basename(run.rstrip('/'))}`, codec-bench `{head['git']}`, {head['type']}, gcc \
 {head['gcc']}, {head['clock'] / 1e6:.0f} MHz, {WAIT_STATES} flash wait states. Opus 1.6 (fixed \
-point), Codec2 1.2.0 (float, CMSIS-DSP FFT), 8 kHz, constant bitrate.
+point), Codec2 1.2.0 (float, CMSIS-DSP FFT), 8 kHz.
 
 ## Time
 
 Mean over 6 s of speech; slowest frame over speech, white noise, silence and, for Opus, \
-speech with 10 % of packets lost. Codec alone, interrupts off. c0…c10 is Opus's complexity.
+speech with 10 % of packets lost. Codec alone, interrupts off. c0…c8 is Opus's complexity; at \
+8 kHz 4 = 5, 6 = 7 and 8 = 9 = 10. Constant bitrate, or `vbr`: variable, at most 80 B. Too late: \
+encoding plus decoding took longer than the frame lasts, over all signals.
 
 {times}
 

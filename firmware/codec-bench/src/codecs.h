@@ -21,18 +21,19 @@ struct codec_case
 {
   const char *name;
   uint16_t    frame;            /* samples per frame, 8 kHz                    */
-  uint16_t    packet;           /* bytes per frame on the air                  */
+  uint16_t    packet;           /* bytes per frame on the air; the cap if VBR   */
   bool        dump;             /* also send packets and decoded audio         */
+  bool        loss;             /* also run the decoder with lost packets      */
 
   void (*open)(const codec_case_t *c);        /* fresh encoder and decoder     */
-  void (*encode)(const int16_t *pcm, uint8_t *packet);             /* timed    */
-  void (*decode)(const uint8_t *packet, int16_t *pcm);             /* timed    */
+  uint32_t (*encode)(const int16_t *pcm, uint8_t *packet);  /* timed, bytes    */
+  void (*decode)(const uint8_t *packet, uint32_t len, int16_t *pcm); /* timed  */
 
   /* Untimed, optional: anything around the codec that is not its cost. */
   void (*before)(const int16_t *pcm);         /* before encode                 */
   void (*after)(int16_t *pcm);                /* after decode                  */
 
-  int32_t arg[3];               /* per codec: see codecs.c                     */
+  int32_t arg[4];               /* per codec: see codecs.c                     */
 };
 
 extern const codec_case_t codec_cases[];
@@ -44,9 +45,6 @@ extern uint32_t codec_state_dec;     /* 0 if encoder and decoder share one     *
 
 /** @brief  Anything a codec reported as wrong since the last open. */
 extern uint32_t codec_errors;
-
-/** @brief  True if this codec can conceal a lost packet (decode NULL). */
-bool Codec_HasPlc(const codec_case_t *c);
 
 /** @brief  Never returns: report and stop. In main.c. */
 void Bench_Panic(const char *what);

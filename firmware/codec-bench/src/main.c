@@ -24,15 +24,15 @@
   *
   * Records, each closed by *XX (XOR of the characters before the star):
   *   B,<pass>,<git>,<build>,<core clock>,<FLASH_ACR>,<gcc>      pass begins
-  *   C,<case>,<name>,<samples>,<bytes>,<dump>,<plc>             one per codec
-  *   T,<case>,<signal>,<frame>,<encode>,<decode>                cycles
+  *   C,<case>,<name>,<samples>,<bytes>,<dump>,<loss>            one per codec
+  *   T,<case>,<signal>,<frame>,<encode>,<decode>,<bytes>        cycles, packet
   *   P,<case>,<frame>,<hex>          packet   (speech, dump cases)
   *   D,<case>,<frame>,<hex>          decoded audio, int16 little-endian
   *   S,<case>,<signal>,<frames>,<stack open>,<stack encode>,<stack decode>,
   *     <state enc>,<state dec>,<errors>,<crc packets>,<crc audio>
   *   E,<pass>                                                   pass ends
   * Signals: 0 speech, 1 white noise, 2 silence, 3 speech with every 10th packet
-  * lost (codecs with concealment only).
+  * lost (Opus only: Codec2 has no concealment of its own).
   ******************************************************************************
   */
 
@@ -335,18 +335,19 @@ static void run(uint32_t id, uint32_t signal)
 
     next_frame(signal, f * c->frame, in, c->frame);
     if (c->before != NULL) { c->before(in); }
-    MEASURE(e, c->encode(in, packet));
-    MEASURE(d, c->decode(lost ? NULL : packet, out));
+    uint32_t len = 0U;
+    MEASURE(e, len = c->encode(in, packet));
+    MEASURE(d, c->decode(lost ? NULL : packet, len, out));
     if (c->after != NULL) { c->after(out); }
 
-    crc_packets = crc32(crc_packets, packet, c->packet);
+    crc_packets = crc32(crc_packets, packet, len);
     crc_audio   = crc32(crc_audio, out, c->frame * 2U);
 
     put_c('T'); comma_u(id); comma_u(signal); comma_u(f);
-    comma_u(e.cycles); comma_u(d.cycles); end_line();
+    comma_u(e.cycles); comma_u(d.cycles); comma_u(len); end_line();
     if (dump)
     {
-      put_c('P'); comma_u(id); comma_u(f); put_c(','); put_hex(packet, c->packet); end_line();
+      put_c('P'); comma_u(id); comma_u(f); put_c(','); put_hex(packet, len); end_line();
       put_c('D'); comma_u(id); comma_u(f); put_c(',');
       put_hex((const uint8_t *)out, c->frame * 2U); end_line();
     }
@@ -384,7 +385,7 @@ int main(void)
       const codec_case_t *c = &codec_cases[i];
       put_c('C'); comma_u(i); put_c(','); put_s(c->name);
       comma_u(c->frame); comma_u(c->packet); comma_u(c->dump ? 1U : 0U);
-      comma_u(Codec_HasPlc(c) ? 1U : 0U); end_line();
+      comma_u(c->loss ? 1U : 0U); end_line();
     }
 
     for (uint32_t i = 0U; i < codec_case_count; i++)
@@ -396,7 +397,7 @@ int main(void)
 #endif
       for (uint32_t s = 0U; s < SIG_COUNT; s++)
       {
-        if ((s != SIG_LOSS) || Codec_HasPlc(&codec_cases[i])) { run(i, s); }
+        if ((s != SIG_LOSS) || codec_cases[i].loss) { run(i, s); }
       }
     }
 
