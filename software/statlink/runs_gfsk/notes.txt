@@ -30,3 +30,4 @@ master s3_pitptt: app PTT keyed late, at ~31 s instead of ~10 s. Not repeated: c
 master s4_telem 163542: ok
 master s5_telem_drvptt 164040: driver PTT keyed late, at ~34 s. Not repeated: count this run from 45 s, not from 20 s
 master s6_telem_pitptt 164549: ok, app PTT from ~10 s
+Marcel, 2026-12-29: don't use the signal levels (RSSI) from this matrix, because of the tea cup; packet rates, losses and CPU are fine to use
