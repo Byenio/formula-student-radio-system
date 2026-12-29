@@ -5,7 +5,8 @@ audio_response.py -- frequency response of the voice path, both directions.
     uv run python audio_response.py    (writes figures/audio_response/)
 
 Computed, not measured on the board. Part values: master schematic p.6, nominal,
-except R121 = 4k7, the value fitted by rework (DECISIONS H12; schematic: 1k).
+except R121 = 4k7, the rework recorded in DECISIONS H12 (schematic: 1k). It may
+be 10k by now: not read off the board yet. The band hardly depends on it.
 Digital filters: coefficients from audio_codec.c. That file is also compiled for
 the PC (gcc) and fed tones; those points are the markers in the figure.
 
@@ -203,7 +204,8 @@ def main():
     ff = np.geomspace(20, 4000, 20000)
     rows = [("driver → pit, R121 = " + n, f"{1 + R120 / r:.1f}",
              *(f"{x:.0f}" for x in band(lambda q: driver(q, r), ff)))
-            for n, r in (("1k (schematic)", 1e3), ("4k7 (fitted)", 4.7e3),
+            for n, r in (("1k (schematic)", 1e3), ("4k7 (rework, H12)", 4.7e3),
+                         ("10k (possibly fitted)", 10e3),
                          ("22k (suggested, H12)", 22e3))]
     rows.append(("pit → driver", "1.0", *(f"{x:.0f}" for x in band(pit, ff))))
     t3 = md_table(["path", "preamp gain", "-3 dB from, Hz", "to, Hz", "peak at, Hz"], rows)
