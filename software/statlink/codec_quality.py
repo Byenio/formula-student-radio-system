@@ -9,7 +9,7 @@
 codec_quality.py -- how the codecs sound, and what lost packets do to them (ROADMAP 4c step 3).
 
     uv run codec_quality.py [speech files or folders]     scores, figures/codec_quality/
-    uv run codec_quality.py speech/ --listen DIR          also a blind listening test
+    uv run codec_quality.py speech/ --listen DIR          a blind listening test instead
     uv run codec_quality.py --votes DIR                   averages the filled-in votes.csv
 
 Speech: WAV (any rate, first channel) or 8 kHz .raw. Without files: the test speech in the
@@ -228,6 +228,8 @@ def pieces(paths):
             active = np.sqrt((rms[rms > rms.max() / 20] ** 2).mean())   # without the pauses
             y = y * 32768 * 10 ** (LEVEL / 20) / active
             name = os.path.splitext(os.path.basename(path))[0]
+            if len({os.path.dirname(f) for f in files}) > 1:    # the same name in two folders
+                name = f"{os.path.basename(os.path.dirname(path))}/{name}"
             out.append((f"{name}_{i}", np.clip(np.round(y), -32768, 32767).astype(np.int16)))
     return out
 
@@ -246,14 +248,14 @@ def shift(y, lag):
 
 
 def score(job):
-    codec, name, x, conditions, trace, number = job
+    codec, name, x, conditions, trace, number, repeats = job
     from pesq import PesqError, pesq
     from pystoi import stoi
     c, clean = play(codec, x, np.zeros(len(x) // SLOT, bool))
     lag = c.lag if c.lag is not None else round(lag_ms(x, clean)[0] * FS / 1000)
     rows = []
     for kind, percent in conditions:
-        for rep in range(REPEATS if percent else 1):
+        for rep in range(repeats if percent else 1):
             slots = losses(kind, percent, len(x) // SLOT, (number, rep, round(percent)), trace)
             y = shift(play(codec, x, slots)[1] if percent else clean, lag)
             mos = pesq(FS, x, y, "nb", on_error=PesqError.RETURN_VALUES)
@@ -324,6 +326,8 @@ def votes(out):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("speech", nargs="*", help="WAV or .raw files, or folders of them")
+    ap.add_argument("--repeats", type=int, default=REPEATS,
+                    help=f"draws per loss rate and piece (default {REPEATS}; more for little speech)")
     ap.add_argument("--trace", help="telem_load.py run whose voice losses to replay")
     ap.add_argument("--listen", metavar="DIR", help="write a blind listening test")
     ap.add_argument("--clips", type=int, default=3, help="pieces of speech in it (default 3)")
@@ -345,11 +349,12 @@ def main():
         sys.exit("no speech")
     if a.listen:
         listening(speech, a.listen, a.clips)
+        return
 
     conditions = [("random", 0), *(("random", p) for p in RANDOM), *(("bursts", p) for p in BURST)]
     if trace is not None:
         conditions.append(("trace", round(100 * trace.mean(), 1)))
-    jobs = [(codec, name, x, conditions, trace, i)
+    jobs = [(codec, name, x, conditions, trace, i, a.repeats)
             for codec in CODECS for i, (name, x) in enumerate(speech)]
     with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
         rows = [r for part in pool.map(score, jobs) for r in part]
@@ -379,7 +384,7 @@ def main():
 
 {len(speech)} pieces of speech, {sum(len(x) for _, x in speech) / FS:.0f} s in all\
 {' (**the demo speech from the Codec2 sources, not for the thesis**)' if demo else ''}: \
-{', '.join(n for n, _ in speech)}. Every loss rate drawn {REPEATS} times per piece. Bursts: \
+{', '.join(n for n, _ in speech)}. Every loss rate drawn {a.repeats} times per piece. Bursts: \
 {BURST_MS} ms on average.
 
 ## PESQ (MOS-LQO, 1 to 4.55), mean
