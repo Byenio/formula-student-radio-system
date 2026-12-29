@@ -218,7 +218,7 @@ def analyse(run, out):
         span = t1 - t0
         p = pkts[(pkts[:, 0] >= t0) & (pkts[:, 0] <= t1)]
         gaps = int(((np.diff(p[:, 1]) - 1) % 256).sum())
-        for part, s in ((("all", sel),) if name == "steady" else
+        for part, s in ((("all", sel),) if name.startswith("steady") else
                         (("1000/s seconds", sel & burst), ("5/s seconds", sel & ~burst))):
             d = lag[s]
             link.append((name, part, int(s.sum()), f"{np.median(d):.0f}",
@@ -234,11 +234,13 @@ def analyse(run, out):
             # telemetry records within 150 ms of each voice packet: 300 in a burst
             around = (np.searchsorted(recs[:, 0], v[1:, 0] + .15)
                       - np.searchsorted(recs[:, 0], v[1:, 0] - .15))
-            hi, lo = (100 * miss[s].sum() / (miss[s].sum() + s.sum())
-                      for s in (around > 200, around < 20))
+            split = ""
+            if name.startswith("burst"):
+                hi, lo = (100 * miss[s].sum() / (miss[s].sum() + s.sum())
+                          for s in (around > 200, around < 20))
+                split = f": {hi:.1f} % during bursts, {lo:.1f} % between them"
             voices.append(f"{name}: **{int(miss.sum())} of {int(miss.sum()) + len(v)} voice packets "
-                      f"lost ({100 * miss.sum() / (miss.sum() + len(v)):.1f} %)**: "
-                      f"{hi:.1f} % during bursts, {lo:.1f} % between them. Of "
+                      f"lost ({100 * miss.sum() / (miss.sum() + len(v)):.1f} %)**{split}. Of "
                       f"{int((miss > 0).sum())} gaps, {int((miss[near] > 0).sum())} have telemetry "
                       f"in them. Telemetry packets with one or two records: {int(tgap[quiet].sum())} "
                       f"lost, {int(single.sum())} received; longer ones: "
