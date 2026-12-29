@@ -1,0 +1,17 @@
+date: 2026-12-29, 15:10. First try of RS-485 at 1 Mbaud (roadmap 4d). FAILED: 0 valid frames, nothing sent on air.
+NOT a verdict on 1 Mbaud: the RS-485 leads were taken off and refitted between the good 115200 run
+  (20261229-150158) and this one, so the speed and the wiring changed together.
+firmware: master 4a34e937 RelWithDebInfo RADIO_PHY=1 RS485_BENCH_BAUD=1000000 (flash read back identical;
+  USART1 BRR read live = 170 at 170 MHz = 1 Mbaud, swap on). slave believed bf1a02e2 FLRC (not read back)
+sim: firmware/telemetry-sim at e0b2f9a, BB_DIFF_BAUD=1000000 (flash verified)
+seen: ~8.6 bytes per burst instead of ~62; noise flag about once per burst; no framing errors in the window
+  (2 since boot). dma_buf_snapshot.bin is the master's receive buffer read over SWD after the run: 73 % of the
+  bytes are 0x00 with a valid stop bit, no A5 5A sync anywhere.
+reading (not proven): "0" arrives, "1" is not driven and only appears once the THVD2450's fail-safe takes over
+  (7-18 us, typ. 10 us, datasheet), i.e. about one byte time. That is what one undriven line looks like.
+
+added 2026-12-29, 15:30: the reading above was WRONG, the wiring was fine. Marcel measured ~2.5 V between the lines.
+  Recheck, same result: 303 bytes/s, 0 frames, 76 % 0x00. Stepping the master's BRR over SWD while the sim was sending
+  (syncs in a 1 KB buffer snapshot, ~16 = clean): 920k 0, 940k 17, 950k 16, 960k 12, 970k 6, 980k and above 0.
+  So the sim really sent at ~950k. Likely cause (from the rate, cycles not measured): its bit loop ran from flash
+  without the I-cache and took ~67 cycles instead of 64. With the I-cache on it works: 20261229-152622.
