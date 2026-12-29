@@ -10,7 +10,8 @@ codec_quality.py -- how the codecs sound, and what lost packets do to them (ROAD
 
     uv run codec_quality.py [speech files or folders]     scores, figures/codec_quality/
     uv run codec_quality.py speech/ --listen DIR          a blind listening test instead
-    uv run codec_quality.py --votes DIR                   averages the filled-in votes.csv
+    uv run codec_quality.py --vote DIR --name NAME        play it and ask for the scores
+    uv run codec_quality.py --votes DIR                   averages everybody's votes
 
 Speech: WAV (any rate, first channel) or 8 kHz .raw. Without files: the test speech in the
 Codec2 sources, which is good enough to try the script, not for the thesis.
@@ -43,6 +44,7 @@ import argparse
 import csv
 import ctypes as C
 import os
+import subprocess
 import sys
 import tempfile
 import wave
@@ -63,6 +65,7 @@ SLOT = FS // 100                            # losses are drawn per 10 ms
 PIECE_S, REPEATS = 8, 4
 RANDOM, BURST = (1, 2, 5, 10, 20), (2, 5, 10, 20)
 BURST_MS = 60
+PLAYER = "pw-play"
 CAP = 80                                    # largest Opus packet, as in codec-bench
 LEVEL = -26                                 # dBov
 MAX_NOISE = -15                             # dB, quietest against loudest 10 ms (10th and 90th
@@ -272,8 +275,8 @@ def write_wav(path, y):
 
 
 def listening(speech, out, count):
-    """Clips under random names, a sheet for the votes, and the key."""
-    if os.path.exists(f"{out}/votes.csv"):
+    """Clips under random names, and the key to them."""
+    if os.path.exists(f"{out}/key.csv"):
         sys.exit(f"{out} already holds a listening test, not overwritten")
     os.makedirs(out, exist_ok=True)
     pick = [speech[i] for i in np.linspace(0, len(speech) - 1, min(count, len(speech))).astype(int)]
@@ -291,17 +294,44 @@ def listening(speech, out, count):
                 clips.append((name, codec, kind if percent else "none", percent,
                               np.clip(y * gain, -32768, 32767)))
     order = np.random.default_rng().permutation(len(clips))
-    with open(f"{out}/key.csv", "w", newline="") as k, open(f"{out}/votes.csv", "w") as v:
+    with open(f"{out}/key.csv", "w", newline="") as k:
         key = csv.writer(k)
         key.writerow(("clip", "speech", "codec", "loss", "percent"))
-        v.write("clip,score 1-5\n")
         for i, j in enumerate(order, 1):
             write_wav(f"{out}/{i:03d}.wav", clips[j][4])
             key.writerow((f"{i:03d}", *clips[j][:4]))
-            v.write(f"{i:03d},\n")
     seconds = sum(len(c[4]) for c in clips) / FS
-    print(f"{out}: {len(clips)} clips, {seconds / 60:.0f} min. Vote in votes.csv "
-          "(5 excellent, 4 good, 3 fair, 2 poor, 1 bad) and don't open key.csv before.")
+    print(f"{out}: {len(clips)} clips, {seconds / 60:.0f} min. "
+          "Vote with --vote, and don't open key.csv before.")
+
+
+def vote(out, name):
+    """Plays clip after clip, asks for a score, saves each one. Can be stopped and resumed."""
+    sheet = f"{out}/votes_{name}.csv"
+    clips = sorted(f[:-4] for f in os.listdir(out) if f.endswith(".wav"))
+    clips = [clips[i] for i in np.random.default_rng(list(name.encode())).permutation(len(clips))]
+    done = set()
+    if os.path.exists(sheet):
+        with open(sheet) as fh:
+            done = {r[0] for r in list(csv.reader(fh))[1:]}
+    else:
+        with open(sheet, "w") as fh:
+            fh.write("clip,score 1-5\n")
+    print("How does it sound? 5 excellent, 4 good, 3 fair, 2 poor, 1 bad. "
+          "Enter plays the clip again, q stops (start again to go on).")
+    for clip in clips:
+        if clip in done:
+            continue
+        answer = ""
+        while answer not in ("1", "2", "3", "4", "5"):
+            subprocess.run([PLAYER, f"{out}/{clip}.wav"], check=True)
+            answer = input(f"{len(done) + 1}/{len(clips)}  score: ").strip()
+            if answer == "q":
+                return
+        with open(sheet, "a") as fh:
+            fh.write(f"{clip},{answer}\n")
+        done.add(clip)
+    print(f"done, thank you: {sheet}")
 
 
 def votes(out):
@@ -331,9 +361,16 @@ def main():
     ap.add_argument("--trace", help="telem_load.py run whose voice losses to replay")
     ap.add_argument("--listen", metavar="DIR", help="write a blind listening test")
     ap.add_argument("--clips", type=int, default=3, help="pieces of speech in it (default 3)")
+    ap.add_argument("--vote", metavar="DIR", help="take a listening test")
+    ap.add_argument("--name", help="who is voting, for --vote")
     ap.add_argument("--votes", metavar="DIR", help="average a filled-in listening test")
     ap.add_argument("--out", help="default figures/codec_quality, for the demo codec_quality_demo")
     a = ap.parse_args()
+    if a.vote:
+        if not a.name:
+            ap.error("--vote needs --name")
+        vote(a.vote, a.name)
+        return
     if a.votes:
         votes(a.votes)
         return
