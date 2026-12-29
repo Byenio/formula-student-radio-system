@@ -72,6 +72,8 @@ __pycache__/
 # trial runs of codec_quality.py on demo speech, not results
 software/statlink/figures/codec_quality_demo/
 
-# speech for the codec tests (ITU-T P.501, see its readme) and listening tests
-software/statlink/speech/
+# test speech is kept, recordings are not
+!resources/speech/**/*.wav
+
+# listening tests, made by codec_quality.py
 software/statlink/listening/
