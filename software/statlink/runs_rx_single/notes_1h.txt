@@ -1,0 +1,15 @@
+One hour of FLRC S6 on the master with each receive code (DECISIONS R38, BACKLOG "Master locks up going into transmit")
+date: 2026-12-30, 20:11-22:11, unattended, same desk and settings as notes.txt; app PTT on, driver PTT off
+the slave ran 7b701e3b ("after") the whole time; only the master was reflashed, at 21:11
+master s6_flrc_after_1h 201112 (7b701e3b, new code): ONE LOCK-UP NOT FORCED at t_ms 2329881 (38 min 50 s after boot): one transmission without TxDone, then BUSY stuck; radio reset, traffic back within 0.25 s, ran on to the end of the hour
+master s6_flrc_before_1h 211119 (d98ddd97, old code, no recovery): LOCKED UP FOR GOOD at t_ms ~1870400 (31 min 10 s after boot). The recording lasted the full hour, but the log ends there: the stats task no longer ran
+snapshot_2212_master_stuck/: the stuck master read over SWD without a reset, 22:12-22:13 (ram.bin = all RAM, registers, program counter samples; symbols from build/rx_before_flrc/master.elf)
+  - BUSY (PA5) high; TX_EN, RX_EN, DIO1 low; CS high
+  - tx_timeouts 1 (0 in the last logged sample), radio.tx 93976 = same as in the last logged sample
+  - busy_timeouts 17591 and counting, ~101 ms each, so BUSY had been stuck since the end of the log
+  - all 40 program counter samples inside E28_WaitReady or the two small HAL functions it calls; e28Task is the running task, so lower-priority tasks (stats, default) got no time
+  - no fault recorded, clock on HSE + PLL, tick running: the chip itself was fine
+  - both status LED pins low
+Same start in both versions, so the new receive code is not what causes it.
+Seq gaps: 452 in the new hour (7.5/min, 2.1/min in its last 15 min), 55 in the 31 min of the old (1.8/min). One hour each, one after the other, not alternated, so this is not a comparison of the two codes; the 10 min runs in notes.txt were equal.
+Not answered: why the radio locks up.
