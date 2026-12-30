@@ -97,9 +97,12 @@ def read(run):
                 reboot=any(int(y["t_ms"]) < int(x["t_ms"]) for x, y in zip(rows, rows[1:])))
 
 
-def look(seconds=8):
+def look(seconds=8, required=True):
     with tempfile.TemporaryDirectory() as t:
-        return read(record(t, "look", seconds, "x"))
+        run = record(t, "look", seconds, "x")
+        if not required and not glob.glob(os.path.join(run, "samples*.csv")):
+            return None
+        return read(run)
 
 
 def show(x):
@@ -127,9 +130,16 @@ def cmd_check(a):
 def cmd_flash(a):
     f = image(a.board, a.config)
     cp = programmer()
-    probe = subprocess.run([cp, "-c", "port=SWD", "mode=HOTPLUG"], capture_output=True, text=True).stdout
-    if CHIP[a.board] not in probe:
-        die(f"this is not the {a.board} (or the board has no power). Nothing flashed." )
+    # Ask the running firmware which board this is. Not mode=HOTPLUG: on the
+    # slave's U375 it leaves every interrupt disabled until a reset (2026-12-30).
+    x = look(7, required=False)
+    if x:
+        wrong = x["board"] != a.board
+    else:                       # silent board: read the chip ID, which resets it
+        out = subprocess.run([cp, "-c", "port=SWD", "-rst"], capture_output=True, text=True).stdout
+        wrong = CHIP[a.board] not in out
+    if wrong:
+        die(f"this is not the {a.board} (or the board has no power). Nothing flashed.")
     print(f"  flashing {a.board} {a.config} ({os.path.basename(f)}, sha256 {hashlib.sha256(open(f, 'rb').read()).hexdigest()[:8]})")
     r = subprocess.run([cp, "-c", "port=SWD", "-w", f, "0x08000000", "-v", "-rst"], capture_output=True, text=True)
     if "Download verified successfully" not in r.stdout:
