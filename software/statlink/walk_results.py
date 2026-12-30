@@ -30,7 +30,6 @@ import matplotlib.pyplot as plt
 import plot_matrix as pm
 
 OUT = os.path.join("figures", "walk")
-SWAPPED = {"20261230-153715": "high", "20261230-153859": "low"}     # wrong flag, see runs_walk_low/notes.txt
 COL = {"gfsk": pm.SERIES[0], "flrc": pm.SERIES[1]}
 MARK = {"gfsk": "o", "flrc": "s"}
 NAME = {"gfsk": "GFSK 1 Mb/s", "flrc": "FLRC 650 kb/s"}
@@ -68,7 +67,7 @@ def load(f):
     piece = [1 - (rx[k + 10] - rx[k]) / (100 * (t[k + 10] - t[k])) for k in range(0, len(rx) - 10, 10)]
     rnd = random.Random(1)
     boot = sorted(st.mean(rnd.choices(piece, k=len(piece))) for _ in range(4000))
-    return dict(run=run, height=SWAPPED.get(run[:15], "low" if "walk_low" in f else "high"), phy=phy, d=int(metres),
+    return dict(run=run, height="low" if "walk_low" in f else "high", phy=phy, d=int(metres),
                 var=var or "", loss=100 * (1 - got / sent), lo=100 * boot[100], hi=100 * boot[3899],
                 bad=100 * (bad[-1] - bad[0]) / sent, stall=stall,
                 loss2=100 * (1 - got / (sent - 100 * sum(b - max(a, t[0]) for a, b in stall))),
@@ -159,7 +158,7 @@ def main():
                 wins.append(m(f, "loss") < m(g, "loss"))
                 wins2.append(m(f, "loss") < m(g, "loss2"))
     with open(os.path.join(OUT, "walk.md"), "w") as o:
-        o.write("# Distance walk, 2026-12-30\n\nRuns of one point averaged; GFSK 210 m with the swapped folders corrected.\n\n")
+        o.write("# Distance walk, 2026-12-30\n\nRuns of one point averaged.\n\n")
         o.write(pm.md_table(["antennas", "m", "GFSK loss %", "without stalls", "FLRC loss %", "GFSK dBm", "FLRC dBm"], pairs))
         o.write(f"\n\nFrom 50 m: FLRC lost less at {sum(wins)} of {len(wins)} points, {sum(wins2)} of {len(wins2)} with the GFSK stalls taken out.\n\n## Runs\n\n")
         o.write(pm.md_table(["run", "antennas", "loss %", "95 %", "arrived damaged %", "level dBm", "stall"],

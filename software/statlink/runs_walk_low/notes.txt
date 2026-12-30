@@ -11,7 +11,4 @@ antenna heights: low = both about 10 cm above the ground; high = one antenna on 
 150, 200, 210 m: the hill and some fences, possibly an automatic gate with a radio, Wi-Fi around
 120 m "sight": probably close to no obstruction; 180 m "sight": maybe something partly in the way. Both are at a different spot from the other points
 
-CORRECTION: the two GFSK runs at 210 m have their folders swapped (wrong flag). The files are left as recorded:
-  20261230-153715 is in runs_walk_low  but was taken in the HIGH position
-  20261230-153859 is in runs_walk_high but was taken in the LOW position
-walk_log.csv has the same two swapped. walk_results.py applies the correction.
+The two GFSK runs at 210 m were recorded with the wrong height flag and moved to the right folder afterwards; their meta.json and walk_log.csv still show the old one.
