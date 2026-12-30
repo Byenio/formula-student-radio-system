@@ -171,6 +171,12 @@ void E28_Radio_Loop(void);
 
 /* Low-level primitives, exposed so the protocol layer can build on them. */
 bool E28_WaitReady(uint32_t timeout_ms);
+
+/**
+  * @brief How often E28_WaitReady gave up. Normally 0: BUSY stuck high means
+  *        the radio has locked up (SX1280 datasheet Rev 3.3, erratum 16.1).
+  */
+uint32_t E28_GetBusyTimeouts(void);
 void E28_Reset(void);
 bool E28_WriteCommand(uint8_t opcode, const uint8_t *params, uint16_t len);
 bool E28_ReadCommand(uint8_t opcode, uint8_t *result, uint16_t len);

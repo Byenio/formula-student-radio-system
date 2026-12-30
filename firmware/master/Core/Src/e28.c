@@ -113,6 +113,8 @@ static bool spi_xfer(const uint8_t *tx, uint8_t *rx, uint16_t len)
   * bounded. If a later profiling pass shows this hurting, the fix is to make
   * BUSY an EXTI source and block on a thread flag instead.
   */
+static volatile uint32_t busy_timeouts;
+
 bool E28_WaitReady(uint32_t timeout_ms)
 {
   uint32_t start = HAL_GetTick();
@@ -121,6 +123,7 @@ bool E28_WaitReady(uint32_t timeout_ms)
   {
     if ((HAL_GetTick() - start) > timeout_ms)
     {
+      busy_timeouts++;
       return false;
     }
   }
@@ -427,6 +430,11 @@ void E28_Init(void)
 E28_TestResult_t E28_GetTestResult(void)
 {
   return test_result;
+}
+
+uint32_t E28_GetBusyTimeouts(void)
+{
+  return busy_timeouts;
 }
 
 uint8_t E28_GetTestStep(void)

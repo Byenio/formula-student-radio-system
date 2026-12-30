@@ -25,6 +25,7 @@
 
 #if FW_STATS_ENABLE
 
+#include "e28.h"
 #include "e28_radio.h"
 #include "rs485.h"
 #include "audio.h"
@@ -42,6 +43,8 @@
   X(U32, "radio.seq_gaps",        E28_Radio_GetSeqGaps())                      \
   X(U32, "radio.tx_timeouts",     E28_Radio_GetTxTimeouts())                   \
   X(U32, "radio.tx_wrong_irq",    E28_Radio_GetTxWrongIrq())                   \
+  X(U32, "radio.rx_rearms",       E28_Radio_GetRxRearms())                     \
+  X(U32, "radio.busy_timeouts",   E28_GetBusyTimeouts())                       \
   X(U32, "radio.configured",      E28_Radio_IsConfigured())                    \
   X(U32, "radio.rx_armed",        E28_Radio_IsRxArmed())                       \
   X(I32, "radio.tx_power",        E28_Radio_GetTxPowerDbm())                   \

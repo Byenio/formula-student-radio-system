@@ -166,6 +166,10 @@ static volatile uint32_t echo_timeouts;
    as failed although the radio may still complete it. Counted separately from
    tx_timeouts because the cause is different. */
 static volatile uint32_t tx_wrong_irq;
+/* The receiver was re-armed because nothing had arrived for a while. Normal
+   when nobody transmits; while the other board is sending and close by, each
+   one is a receiver that had stopped working (DECISIONS R37). */
+static volatile uint32_t rx_rearms;
 
 #if E28_ROLE_TRANSMITTER
 static volatile uint32_t telem_sent;      /*!< telemetry packets to air     */
@@ -684,6 +688,7 @@ void E28_Dio1Callback(void)
 uint32_t E28_Radio_GetDio1Count(void)  { return dio1_count; }
 uint32_t E28_Radio_GetTxTimeouts(void) { return tx_timeouts; }
 uint32_t E28_Radio_GetTxWrongIrq(void) { return tx_wrong_irq; }
+uint32_t E28_Radio_GetRxRearms(void)   { return rx_rearms; }
 uint32_t E28_Radio_GetEchoRxCount(void){ return echo_rx_count; }
 uint32_t E28_Radio_GetSeqGaps(void)    { return seq_gaps; }
 #if E28_ROLE_TRANSMITTER
@@ -1269,6 +1274,7 @@ void E28_Radio_RelayPoll(void)
     /* Nothing for two seconds. Read the radio's own flags in case an interrupt
        was never delivered, then re-arm. A bare-metal state machine has no
        supervisor, so it has to check on itself. */
+    rx_rearms++;
     last_irq = radio_get_irq();
     (void)radio_clear_irq(E28_IRQ_ALL);
 
