@@ -120,6 +120,15 @@
 #define RADIO_LISTEN_WINDOW_MS      12U
 #endif
 
+/* Nothing received for this long: re-arm the receiver in case it has stopped
+   working (radio.rx_rearms). It used to be 2 s, on the base station only, and
+   that is how long the link went dead each time it was needed (DECISIONS
+   R37). Re-arming a healthy receiver costs a fraction of a millisecond of
+   listening, so 250 ms is cheap even when nobody transmits. */
+#ifndef RADIO_RX_IDLE_MS
+#define RADIO_RX_IDLE_MS            250U
+#endif
+
 /* Chosen for a balanced run of transitions -- a sync word that is mostly
    zeros or mostly ones correlates poorly and false-triggers on noise.
 
@@ -451,9 +460,9 @@ static bool radio_send_impl(const uint8_t *data, uint8_t len)
 
   /* Leave receive BEFORE touching the FIFO.
 
-     Both boards keep the radio in continuous receive between transmissions,
-     and this function used to start uploading straight away. Uploading takes
-     0.6-0.8 ms of SPI, and during that time the radio was still receiving:
+     Both boards keep the radio in receive between transmissions, and this
+     function used to start uploading straight away. Uploading takes 0.6-0.8 ms
+     of SPI, and during that time the radio was still receiving:
 
        - a packet arriving then was written into the same FIFO, at the same
          offset, as the packet being uploaded;
@@ -538,6 +547,15 @@ bool E28_Radio_StartRx(void)
 {
   uint8_t rx[3];
 
+  /* Configure from standby, never while receiving. After a packet the radio
+     is there already; after an idle timeout or a lost interrupt it is not. */
+  rx[0] = E28_STDBY_RC;
+  if (!E28_WriteCommand(E28_CMD_SET_STANDBY, rx, 1U))
+  {
+    rf_switch_idle();
+    return false;
+  }
+
   (void)radio_clear_irq(E28_IRQ_ALL);
 
   /* Restore the maximum payload length before every receive.
@@ -571,11 +589,17 @@ bool E28_Radio_StartRx(void)
 
   rf_switch_rx();
 
-  /* 0xFFFF means continuous: stay in Rx even after a packet arrives, so we
-     never miss the next one while servicing the last. */
+  /* Period count 0 = single receive: wait without a timeout, take one packet
+     and go to standby. Whoever handles the packet must call this again.
+
+     Not 0xFFFF (continuous), which this used until 2026-12-30: in busy radio
+     traffic a continuous receiver can lock up with BUSY stuck high, and
+     single receive is the manufacturer's remedy (SX1280 datasheet Rev 3.3,
+     erratum 16.1). The base station did stop receiving for 2 s at a time in
+     GFSK (DECISIONS R37). */
   rx[0] = E28_TICK_1000_US;
-  rx[1] = 0xFFU;
-  rx[2] = 0xFFU;
+  rx[1] = 0x00U;
+  rx[2] = 0x00U;
 
   if (!E28_WriteCommand(E28_CMD_SET_RX, rx, 3U))
   {
@@ -864,6 +888,7 @@ void E28_Radio_Loop(void)
     uint8_t expected_seq = 0U;
     bool    have_expected = false;
     bool    listening = false;
+    uint32_t listening_since = 0U;
 
     for (;;)
     {
@@ -1000,8 +1025,9 @@ void E28_Radio_Loop(void)
 
         if (!listening)
         {
-          rx_armed  = E28_Radio_StartRx();
-          listening = true;
+          rx_armed        = E28_Radio_StartRx();
+          listening       = true;
+          listening_since = E28_Port_Now();
         }
 
         /* ONE packet per pass, deliberately not a loop.
@@ -1046,6 +1072,16 @@ void E28_Radio_Loop(void)
           }
 
           (void)radio_clear_irq(E28_IRQ_ALL);
+
+          /* Single receive: one packet, good or bad, ends it. The next pass
+             arms it again -- after the telemetry check, so that a waiting
+             record goes out first and the receiver isn't armed for nothing. */
+          listening = false;
+        }
+        else if ((E28_Port_Now() - listening_since) > RADIO_RX_IDLE_MS)
+        {
+          rx_rearms++;
+          listening = false;
         }
       }
     }
@@ -1216,7 +1252,7 @@ void E28_Radio_RelayPoll(void)
         /* Only TxDone or the radio's own timeout ends a transmission. Any
            other edge used to end it too, switching the RF path to idle while
            the packet was still going out (see radio_send_impl). Ignore it and
-           keep waiting; the two-second watchdog below still catches a
+           keep waiting; the idle watchdog below still catches a
            transmission that never finishes. */
         if ((last_irq & (E28_IRQ_TX_DONE | E28_IRQ_RX_TX_TIMEOUT)) == 0U)
         {
@@ -1269,9 +1305,9 @@ void E28_Radio_RelayPoll(void)
     relay_send_keepalive();
   }
 
-  if ((E28_Port_Now() - relay_last_activity) > 2000U)
+  if ((E28_Port_Now() - relay_last_activity) > RADIO_RX_IDLE_MS)
   {
-    /* Nothing for two seconds. Read the radio's own flags in case an interrupt
+    /* Nothing for a while. Read the radio's own flags in case an interrupt
        was never delivered, then re-arm. A bare-metal state machine has no
        supervisor, so it has to check on itself. */
     rx_rearms++;

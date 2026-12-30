@@ -172,7 +172,8 @@ bool E28_Radio_SetChannel(uint8_t channel);
 bool E28_Radio_Send(const uint8_t *data, uint8_t len);
 
 /**
-  * @brief Put the radio into continuous receive.
+  * @brief Listen for ONE packet. The radio then goes to standby, so call this
+  *        again after every reception, good or bad.
   */
 bool E28_Radio_StartRx(void);
 
