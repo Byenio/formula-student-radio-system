@@ -1,0 +1,1 @@
+See ../runs_walk_low/notes.txt: heights, obstacles, and the swapped GFSK pair at 210 m.
