@@ -177,7 +177,8 @@ typedef enum
 typedef enum
 {
   LINK_CTRL_KEEPALIVE       = 0x01U, /*!< empty; proves the link is alive   */
-  LINK_CTRL_PTT_STATE       = 0x02U, /*!< 1 byte: 0 released, 1 held        */
+  LINK_CTRL_PTT_STATE       = 0x02U, /*!< not used: remote PTT was dropped,
+                                          the car ignores it. Keep reserved */
   LINK_CTRL_LINK_STATS      = 0x03U, /*!< RSSI, SNR, dropped-frame counters */
   LINK_CTRL_CHANNEL_REQUEST = 0x04U, /*!< channel negotiation, reserved for
                                           the future two-antenna setup      */

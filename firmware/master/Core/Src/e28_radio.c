@@ -108,8 +108,8 @@
    it, which is the default: a transmitting station is deaf, so this only
    earns its 2% of uplink if something actually needs to reach the car
    mid-transmission. With mic state shown on the steering wheel there is
-   nothing to send, so it stays off. Set to 50 to re-enable, and the control
-   handling below is already in place. */
+   nothing to send, so it stays off. Set to 50 to re-enable; control messages
+   would then need handling in handle_rx_packet(), which ignores them. */
 #ifndef RADIO_LISTEN_EVERY_FRAMES
 #define RADIO_LISTEN_EVERY_FRAMES   0U
 #endif
@@ -864,9 +864,9 @@ static bool radio_send_blocking(const uint8_t *packet, uint8_t len,
 /**
   * @brief Deal with one packet the car board received.
   *
-  * Audio goes to the speaker; control messages act immediately. Keeping this
-  * in one place means the transmit-pause window and the idle listening path
-  * behave identically -- an override must work the same either way.
+  * Audio goes to the speaker, everything else is ignored. In particular nothing
+  * received by radio may open or close the driver's mic: that belongs to the
+  * steering wheel (CAN) and the board button only (DECISIONS R12, FS D 2.2.1).
   */
 static void handle_rx_packet(uint8_t *buf, uint8_t len)
 {
@@ -876,22 +876,10 @@ static void handle_rx_packet(uint8_t *buf, uint8_t len)
     return;
   }
 
-  uint8_t type    = LINK_GET_TYPE(buf[0]);
-  uint8_t payload_len = buf[2];
-
-  if (type == LINK_PKT_AUDIO)
+  if (LINK_GET_TYPE(buf[0]) == LINK_PKT_AUDIO)
   {
     (void)Audio_PutDecodedFrame(&buf[LINK_HEADER_LEN]);
     echo_rx_count++;
-  }
-  else if ((type == LINK_PKT_CONTROL) && (payload_len >= 2U))
-  {
-    if (buf[LINK_HEADER_LEN] == (uint8_t)LINK_CTRL_PTT_STATE)
-    {
-      /* The pit wall can key or unkey the driver's mic. This is the whole
-         reason for the transmit-pause window above. */
-      Ptt_SetRemote(buf[LINK_HEADER_LEN + 1U] != 0U);
-    }
   }
 }
 
