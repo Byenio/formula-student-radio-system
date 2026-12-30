@@ -1,0 +1,6 @@
+GFSK check of the slave's 6 MHz radio SPI (roadmap 1e): S5 and S6, 62 s each
+date: 2026-12-30, one ST-LINK V3 MINIE, slave S5 and S6 first, then master S6
+firmware, read from the schemas: slave a817329d (build/gfsk), master 5af9162b (build/m4a_gfsk), RelWithDebInfo, RADIO_PHY=0, TX power -18 dBm
+sim: 59dfb5c (flashed 2026-12-29), 200 rec/s, burst off; RS-485 at 1 Mbaud; distance not measured
+radio_station closed in S5, open with PTT on in both S6 runs; started by a script once the packet rates showed the PTT was on
+compare with runs_gfsk/*_s5_*, *_s6_* (slave SPI 1.5 MHz, 240 s)

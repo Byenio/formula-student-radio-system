@@ -1,0 +1,8 @@
+Slave radio SPI 1.5 against 6 MHz on GFSK, S6 and S5, the two builds in turn in one session (roadmap 1e)
+date: 2026-12-30, 11:26-11:42; slave only (one ST-LINK V3 MINIE), 90 s per run, order old new old new per scenario
+old = slave 5af9162b (build/m4a_gfsk, SPI 1.5 MHz), new = slave a817329d (build/gfsk, 6 MHz); master 5af9162b (build/m4a_gfsk)
+RelWithDebInfo, RADIO_PHY=0, TX power -18 dBm; sim 59dfb5c, 200 rec/s, burst off, RS-485 at 1 Mbaud; distance not measured
+radio_station open in every run; S6: app PTT on, S5: driver PTT on; the PTT stayed on across the flashes
+loss against the master's rate in R31 (50.25/s in S6, 150.26/s in S5), slave clock corrected by 0.39 % (R32)
+S6 telemetry: old 2.23, 2.37 %; new 2.12, 2.06 %. S5: old 1.66, 1.68 %; new 0.34, 1.40 %
+114018 s5_new: interference from about 40 s on (40 of its 48 bad packets fall in the last 50 s, together with the loss)
