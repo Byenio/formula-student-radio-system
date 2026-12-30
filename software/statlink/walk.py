@@ -29,7 +29,7 @@ import time
 from serial.tools import list_ports
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO_BUILDS = {("master", "gfsk"): "m4a_gfsk", ("master", "flrc"): "m4a_flrc"}
+REPO_BUILDS = {("master", "gfsk"): "walk_gfsk", ("master", "flrc"): "walk_flrc"}
 CONFIG = {("0", "3"): "gfsk", ("3", "3"): "flrc", ("0", "0"): "gfsk_hsoff", ("3", "0"): "flrc_hsoff"}   # phy, rx_gain
 CHIP = {"master": "0x479", "slave": "0x454"}
 RATE = 100.0            # voice packets/s with PTT on (S2)
