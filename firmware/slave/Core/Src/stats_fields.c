@@ -40,6 +40,7 @@
   X(U32, "radio.tx_wrong_irq",    E28_Radio_GetTxWrongIrq())                   \
   X(U32, "radio.rx_rearms",       E28_Radio_GetRxRearms())                     \
   X(U32, "radio.busy_timeouts",   E28_GetBusyTimeouts())                       \
+  X(U32, "radio.recoveries",      E28_Radio_GetRecoveries())                   \
   X(U32, "radio.configured",      E28_Radio_IsConfigured())                    \
   X(I32, "radio.tx_power",        E28_Radio_GetTxPowerDbm())                   \
   X(U32, "radio.rx_gain",         E28_Radio_GetRxGainMode())                   \

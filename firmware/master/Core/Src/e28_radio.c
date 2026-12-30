@@ -129,6 +129,19 @@
 #define RADIO_RX_IDLE_MS            250U
 #endif
 
+/* This many sends in a row without a TxDone: treat the radio as locked up.
+   A single one happens now and then and needs nothing. */
+#define RADIO_TX_FAILS_MAX          5U
+
+/* Between two attempts to bring a locked-up radio back. */
+#define RADIO_RECOVER_RETRY_MS      1000U
+
+/* Bench test of the recovery, never for a real build: every this many seconds
+   put the radio to sleep. BUSY then stays high, as in erratum 16.1. */
+#ifndef RADIO_TEST_LOCKUP_S
+#define RADIO_TEST_LOCKUP_S         0U
+#endif
+
 /* Chosen for a balanced run of transitions -- a sync word that is mostly
    zeros or mostly ones correlates poorly and false-triggers on noise.
 
@@ -179,6 +192,10 @@ static volatile uint32_t tx_wrong_irq;
    when nobody transmits; while the other board is sending and close by, each
    one is a receiver that had stopped working (DECISIONS R37). */
 static volatile uint32_t rx_rearms;
+/* The radio had locked up and was reset and configured again. */
+static volatile uint32_t recoveries;
+static bool     radio_fault;            /*!< locked up in a way BUSY doesn't show */
+static uint32_t busy_seen;              /*!< BUSY timeouts already dealt with     */
 
 #if E28_ROLE_TRANSMITTER
 static volatile uint32_t telem_sent;      /*!< telemetry packets to air     */
@@ -425,6 +442,47 @@ bool E28_Radio_SetChannel(uint8_t channel)
 {
   return radio_set_frequency(channel_to_hz(channel % E28_CHANNEL_COUNT));
 }
+
+/* ---- Recovery --------------------------------------------------------------
+
+   A locked-up radio holds BUSY high and ignores every command, and only its
+   reset line gets it back. The reset used to happen at start-up only, so such
+   a board stayed silent until someone restarted it (DECISIONS R37). Both loops
+   now ask radio_locked_up() on every pass. */
+
+static bool radio_locked_up(void)
+{
+  return radio_fault || (E28_GetBusyTimeouts() != busy_seen);
+}
+
+/* Reset and configure. Leaves the radio in standby: the caller arms receive.
+   Goes back to the default channel, the only one in use. */
+static bool radio_recover(void)
+{
+  recoveries++;
+  E28_Reset();
+  radio_fault = !E28_Radio_Config();
+  busy_seen   = E28_GetBusyTimeouts();
+  E28_Port_ClearDio1();
+  return !radio_fault;
+}
+
+#if RADIO_TEST_LOCKUP_S > 0U
+static void radio_test_lockup(void)
+{
+  static uint32_t last;
+
+  if ((E28_Port_Now() - last) >= (RADIO_TEST_LOCKUP_S * 1000U))
+  {
+    const uint8_t stdby = E28_STDBY_RC;
+    const uint8_t cold  = 0x00U;
+
+    last = E28_Port_Now();
+    (void)E28_WriteCommand(E28_CMD_SET_STANDBY, &stdby, 1U);
+    (void)E28_WriteCommand(E28_CMD_SET_SLEEP, &cold, 1U);
+  }
+}
+#endif
 
 /* ---- Transmit ------------------------------------------------------------- */
 
@@ -713,6 +771,7 @@ uint32_t E28_Radio_GetDio1Count(void)  { return dio1_count; }
 uint32_t E28_Radio_GetTxTimeouts(void) { return tx_timeouts; }
 uint32_t E28_Radio_GetTxWrongIrq(void) { return tx_wrong_irq; }
 uint32_t E28_Radio_GetRxRearms(void)   { return rx_rearms; }
+uint32_t E28_Radio_GetRecoveries(void) { return recoveries; }
 uint32_t E28_Radio_GetEchoRxCount(void){ return echo_rx_count; }
 uint32_t E28_Radio_GetSeqGaps(void)    { return seq_gaps; }
 #if E28_ROLE_TRANSMITTER
@@ -743,6 +802,8 @@ bool     E28_Radio_IsRxArmed(void)     { return rx_armed; }
 static bool radio_send_blocking(const uint8_t *packet, uint8_t len,
                                 uint32_t timeout_ms)
 {
+  static uint32_t tx_fails;     /* in a row */
+
   /* Clear here rather than inside the wait: we are about to start a
      transmission and want its TxDone, not a stale edge from before. */
   E28_Port_ClearDio1();
@@ -771,6 +832,11 @@ static bool radio_send_blocking(const uint8_t *packet, uint8_t len,
       if ((spent >= timeout_ms) || !E28_Port_WaitDio1(timeout_ms - spent))
       {
         tx_timeouts++;
+        if (++tx_fails >= RADIO_TX_FAILS_MAX)
+        {
+          tx_fails    = 0U;
+          radio_fault = true;
+        }
         (void)radio_clear_irq(E28_IRQ_ALL);
         rf_switch_idle();
         return false;
@@ -787,6 +853,7 @@ static bool radio_send_blocking(const uint8_t *packet, uint8_t len,
   }
   PERF_END(PERF_RADIO_AIRTIME);
 
+  tx_fails = 0U;
   (void)radio_clear_irq(E28_IRQ_ALL);
   rf_switch_idle();
 
@@ -892,6 +959,19 @@ void E28_Radio_Loop(void)
 
     for (;;)
     {
+#if RADIO_TEST_LOCKUP_S > 0U
+      radio_test_lockup();
+#endif
+      if (radio_locked_up())
+      {
+        listening = false;
+        if (!radio_recover())
+        {
+          E28_Port_Delay(RADIO_RECOVER_RETRY_MS);
+          continue;
+        }
+      }
+
       /* ---- Telemetry first, always ----
          Telemetry outranks voice: a cell temperature or state-of-charge
          warning matters more than 10 ms of speech, and losing one voice frame
@@ -1195,6 +1275,29 @@ void E28_Radio_RelayPoll(void)
     return;
   }
 
+#if RADIO_TEST_LOCKUP_S > 0U
+  radio_test_lockup();
+#endif
+  if (radio_locked_up())
+  {
+    /* Not on every pass: an attempt blocks for 50 ms or more, and USB has to
+       keep running meanwhile. */
+    static uint32_t last_attempt;
+
+    rx_armed = false;
+    if ((E28_Port_Now() - last_attempt) >= RADIO_RECOVER_RETRY_MS)
+    {
+      last_attempt = E28_Port_Now();
+      if (radio_recover())
+      {
+        rx_armed            = E28_Radio_StartRx();
+        relay_state         = RELAY_LISTENING;
+        relay_last_activity = E28_Port_Now();
+      }
+    }
+    return;
+  }
+
   /* ---- Radio events ---- */
   if (E28_Port_Dio1Pending())
   {
@@ -1311,6 +1414,10 @@ void E28_Radio_RelayPoll(void)
        was never delivered, then re-arm. A bare-metal state machine has no
        supervisor, so it has to check on itself. */
     rx_rearms++;
+    if (relay_state == RELAY_SENDING)
+    {
+      radio_fault = true;       /* a transmission never ended: reset it */
+    }
     last_irq = radio_get_irq();
     (void)radio_clear_irq(E28_IRQ_ALL);
 
