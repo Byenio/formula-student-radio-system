@@ -18,6 +18,8 @@
   *   HardFault, MemManage,         naked handlers in         both
   *     BusFault, UsageFault          safety.c
   *   HAL init failure              Error_Handler()           both
+  *   crystal (HSE) failure         HAL_RCC_CSSCallback()     master
+  *   any other NMI                 NMI_Handler               master
   *
   * Before this module, every one of those either hung silently or, for the
   * RTOS hooks, returned into undefined behaviour -- in each case with the
@@ -81,7 +83,8 @@ typedef enum
   SAFETY_FAULT_MALLOC_FAILED  = 2U,  /*!< pvPortMalloc returned NULL        */
   SAFETY_FAULT_ASSERT         = 3U,  /*!< configASSERT tripped              */
   SAFETY_FAULT_CPU            = 4U,  /*!< Hard/MemManage/Bus/UsageFault     */
-  SAFETY_FAULT_ERROR_HANDLER  = 5U   /*!< CubeMX Error_Handler() was called */
+  SAFETY_FAULT_ERROR_HANDLER  = 5U,  /*!< CubeMX Error_Handler() was called */
+  SAFETY_FAULT_CLOCK          = 6U   /*!< the crystal (HSE) stopped         */
 } safety_fault_t;
 
 /**
