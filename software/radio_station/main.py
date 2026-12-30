@@ -267,6 +267,9 @@ class CanRepublisher:
             msg = self._can.Message(arbitration_id=rec.can_id,
                                     is_extended_id=rec.ext,
                                     data=rec.data,
+                                    # Over 8 bytes only exists in CAN FD, and a
+                                    # receiver drops it if it isn't marked so.
+                                    is_fd=len(rec.data) > 8,
                                     is_rx=not rec.tx)
             self._bus(rec.channel).send(msg, timeout=0)
             return True
