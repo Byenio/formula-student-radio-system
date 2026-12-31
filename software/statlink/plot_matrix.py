@@ -214,23 +214,26 @@ def fig_cpu(sets, labels, out):
     save(fig, out, "cpu_master")
 
 
-def fig_timeline(sets, labels, out):
+def fig_timeline(sets, labels, out, ptt_on=False):
     panels = [("slave", "radio.rx", "Car → pit: packets received per second "
                                     "(slave; master sends 50 telemetry/s)"),
               ("master", "radio.rx", "Pit → car: packets received per second "
                                      "(master; slave sends 100 voice/s)")]
     fig, axes = plt.subplots(2, 1, figsize=(6.3, 4.2), sharex=True)
     for ax, (board, field, title) in zip(axes, panels):
+        top = 0.0
         for i, (d, lab) in enumerate(zip(sets, labels)):
             xs, ys = per_second(d["root"], board, "s6", field)
+            top = max([top, *ys])
             ax.plot(xs, ys, color=SERIES[i], linewidth=2, label=lab)
             if xs:
                 ax.text(242, ys[-1], lab, color=INK2, fontsize=8,
                         va="center")
         ax.set_title(title, loc="left", color=INK, fontsize=9)
-        ax.set_ylim(bottom=0)
+        ax.set_ylim(0, 1.08 * top or 1)
         style_axis(ax, xgrid=False)
-    axes[-1].set_xlabel("time since start of run, s  (PTT keyed at ~10 s)")
+    axes[-1].set_xlabel("time since start of run, s  (%s)" %
+                        ("PTT on throughout" if ptt_on else "PTT keyed at ~10 s"))
     axes[0].set_xlim(0, 240)                    # lines are named at their ends
     fig.tight_layout()
     save(fig, out, "s6_timeline")
@@ -309,6 +312,8 @@ def main():
     ap.add_argument("roots", nargs="+", help="one to four matrix run folders")
     ap.add_argument("--labels", nargs="+", help="names for the run folders")
     ap.add_argument("--out", default="figures")
+    ap.add_argument("--ptt-on", action="store_true",
+                    help="PTT was already on when the runs started")
     a = ap.parse_args()
     if len(a.roots) > len(SERIES):
         sys.exit("at most four run folders")
@@ -321,7 +326,7 @@ def main():
     sets = [load(r) for r in a.roots]
     fig_delivery(sets, labels, a.out)
     fig_cpu(sets, labels, a.out)
-    fig_timeline(sets, labels, a.out)
+    fig_timeline(sets, labels, a.out, a.ptt_on)
     write_tables(sets, labels, a.out)
     print(f"wrote delivery, cpu_master, s6_timeline (.png/.svg) and "
           f"tables.md to {a.out}/")
