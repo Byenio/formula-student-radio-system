@@ -2,10 +2,11 @@
 """
 sections.py -- timed sections on both boards, and where the master's CPU goes.
 
-    uv run python sections.py        (writes figures/sections/)
+    uv run python sections.py                matrix fa885d3, figures/sections/
+    uv run python sections.py --final        final build,    figures/final/
 
-Final matrix fa885d3 in runs/, all six scenarios, steady window (20 s after the
-start to 5 s before the end). The CPU-per-task figure itself is cpu_master from
+runs/ (fa885d3, GFSK) or runs_final/ (159e4fd6, the car build, FLRC), all six
+scenarios, steady window (20 s after the start to 5 s before the end). The CPU-per-task figure itself is cpu_master from
 plot_matrix.py; this adds the sections and the share of the radio task that is
 radio.send (blocking SPI upload + TX command).
 
@@ -13,8 +14,10 @@ A section is ELAPSED time: interrupts and higher-priority tasks that ran in
 between are included. CPU per task is FreeRTOS run time, where an interrupt is
 charged to the task it interrupted, mostly IDLE.
 
-FLRC: 5af9162b, 240 s runs (runs_flrc/, DECISIONS R31), newer firmware than the matrix.
+The first one compares the CPU with FLRC: 5af9162b, 240 s runs (runs_flrc/,
+DECISIONS R31), newer firmware than the matrix.
 """
+import argparse
 import csv
 import glob
 import os
@@ -23,7 +26,7 @@ from collections import defaultdict
 
 import matrix
 from plot_matrix import (AXIS, INK, INK2, SCEN, SERIES, SURFACE, cpu, load,
-                         md_table, plt, save, style_axis)
+                         md_table, plt, save, style_axis, tight)
 
 OUT = "figures/sections"
 HZ = {"master": 170e6, "slave": 96e6}
@@ -78,7 +81,7 @@ def num(us):
     return f"{us:.0f}" if us >= 100 else f"{us:.1f}"
 
 
-def figure(sec):
+def figure(sec, out):
     n = [len(ROWS[b]) for b in ROWS]
     fig, axes = plt.subplots(2, 1, figsize=(6.3, 0.34 * sum(n) + 1.7),
                              sharex=True, gridspec_kw=dict(height_ratios=n))
@@ -107,11 +110,11 @@ def figure(sec):
                  fontsize=8, color=INK2)
     axes[1].set_xticks([1, 10, 100, 1000, 10000],
                        ["1 µs", "10 µs", "100 µs", "1 ms", "10 ms"])
-    fig.tight_layout(rect=(0, 0.045, 1, 1))
+    tight(fig, rect=(0, 0.045, 1, 1))
     fig.legend(axes[0].lines[1:3], ["mean", "longest (value shown, µs)"],
                frameon=False, ncol=2,
                fontsize=8, labelcolor=INK2, loc="lower center")
-    save(fig, OUT, "sections")
+    save(fig, out, "sections")
 
 
 def flrc_cpu():
@@ -133,17 +136,21 @@ def flrc_cpu():
 
 
 def main():
-    os.makedirs(OUT, exist_ok=True)
-    sec = sections("runs")
-    figure(sec)
+    ap = argparse.ArgumentParser(description="timed sections on both boards")
+    ap.add_argument("--final", action="store_true", help="the final build")
+    final = ap.parse_args().final
+    root, out = ("runs_final", "figures/final") if final else ("runs", OUT)
+    os.makedirs(out, exist_ok=True)
+    sec = sections(root)
+    figure(sec, out)
 
     t1 = md_table(["board", "section", "what", "runs", "min µs", "mean µs", "max µs"],
                   [(b, s, lab, v["n"], num(v["min"]), num(v["mean"]), num(v["max"]))
                    for b, rows in ROWS.items() for s, lab in rows
                    for v in [sec[b, s]]])
 
-    d = load("runs")
-    c, f = cpu(d), flrc_cpu()
+    d = load(root)
+    c, f = cpu(d), {} if final else flrc_cpu()
     send = {p["scenario"]: p for p in d["perf"]
             if p["board"] == "master" and p["section"] == "radio.send"}
     rows = []
@@ -151,17 +158,20 @@ def main():
         radio, total = c[s]["e28Task"], c[s]["total"]
         up = float(send[s]["util_pct"]) if s in send else 0.0
         fr = f.get(s)
-        rows.append((lab, f"{total:.1f}", f"{radio:.2f}", f"{up:.2f}",
-                     f"{100 * up / radio:.0f} %" if up else "-",
-                     f"{fr[1]:.1f}" if fr else "-", f"{fr[0]:.2f}" if fr else "-"))
-    t2 = md_table(["scenario", "CPU %", "radio task %", "radio.send %",
-                   "send / radio task", "FLRC CPU %", "FLRC radio task %"], rows)
+        row = (lab, f"{total:.1f}", f"{radio:.2f}", f"{up:.2f}",
+               f"{100 * up / radio:.0f} %" if up else "-")
+        rows.append(row if final else (
+            *row, f"{fr[1]:.1f}" if fr else "-", f"{fr[0]:.2f}" if fr else "-"))
+    head = ["scenario", "CPU %", "radio task %", "radio.send %", "send / radio task"]
+    t2 = md_table(head if final else [*head, "FLRC CPU %", "FLRC radio task %"], rows)
 
-    with open(f"{OUT}/sections.md", "w") as fh:
-        fh.write("# Timed sections and master CPU\n\nMatrix fa885d3, six scenarios "
+    matrix_name, note = (("Final build 159e4fd6 (car, FLRC)", "") if final else
+                         ("Matrix fa885d3", "GFSK: fa885d3, 240 s runs. FLRC: 5af9162b, "
+                          "240 s runs.\n\n"))
+    with open(f"{out}/sections.md", "w") as fh:
+        fh.write(f"# Timed sections and master CPU\n\n{matrix_name}, six scenarios "
                  "pooled, steady window. Elapsed time, preemption included.\n\n"
-                 + t1 + "\n\n## Master CPU and the SPI upload\n\nGFSK: fa885d3, "
-                 "240 s runs. FLRC: 5af9162b, 240 s runs.\n\n" + t2 + "\n")
+                 + t1 + "\n\n## Master CPU and the SPI upload\n\n" + note + t2 + "\n")
     print(t1, "\n\n", t2, sep="")
 
 

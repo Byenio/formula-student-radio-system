@@ -30,7 +30,7 @@ import tempfile
 
 import numpy as np
 
-from plot_matrix import INK, INK2, MUTED, SERIES, SURFACE, md_table, plt, save, style_axis
+from plot_matrix import INK, INK2, MUTED, SERIES, SURFACE, md_table, plt, save, style_axis, tight
 
 CORE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                     "../../firmware/master/Core")
@@ -177,7 +177,7 @@ def figure(marks):
                        ["50", "100", "300", "1000", "3400", "8000"])
     axes[1].tick_params(axis="x", pad=6)
     axes[1].set_xlabel("frequency, Hz")
-    fig.tight_layout()
+    tight(fig)
     save(fig, OUT, "audio_response")
 
 

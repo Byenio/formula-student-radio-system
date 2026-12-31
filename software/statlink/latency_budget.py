@@ -18,10 +18,11 @@ import csv
 import os
 import statistics as st
 
-from plot_matrix import INK, INK2, MUTED, SERIES, SURFACE, md_table, plt, save, style_axis
+from plot_matrix import INK, INK2, MUTED, SERIES, SURFACE, md_table, plt, save, style_axis, tight
 
 OUT = "figures/latency_budget"
 CARD = 40.0                         # ms, PortAudio stream.latency, in and out
+LOOP = "radio_station main.py: 5 ms reading the port + 5 ms timer"
 # kind, step, shortest, longest (ms), where from
 STEPS = {
     "driver → pit": [
@@ -29,7 +30,7 @@ STEPS = {
         ("radio", "encode, SPI, on air, SPI on the slave", 2.6, 2.6,
          "measured sections: 0.14 + 0.81 + 0.98 (GFSK) + ~0.7"),
         ("radio", "USB to the PC", 0, 1, "estimate, 1 ms USB frames"),
-        ("app", "app looks for data every 5 ms", 0, 5, "radio_station main.py"),
+        ("app", "app looks for data every 10 ms", 0, 10, LOOP),
         ("app", "wait for 6 frames before playing", 50, 50, "Player prebuffer"),
         ("app", "wait for the next 20 ms block", 0, 20, "Player blocksize"),
         ("card", "PC sound card buffer", CARD, CARD, "PortAudio report"),
@@ -37,7 +38,7 @@ STEPS = {
     "pit → driver": [
         ("card", "PC sound card buffer, with the 10 ms frame", CARD, CARD,
          "PortAudio report, upper bound"),
-        ("app", "app looks for data every 5 ms", 0, 5, "radio_station main.py"),
+        ("app", "app looks for data every 10 ms", 0, 10, LOOP),
         ("radio", "USB to the slave", 0, 1, "estimate, 1 ms USB frames"),
         ("radio", "SPI, on air, SPI on the master", 2.5, 2.5,
          "measured sections: 0.69 + 0.98 (GFSK) + 0.85"),
@@ -106,7 +107,7 @@ def main():
     style_axis(ax)
     ax.legend(frameon=False, fontsize=8, labelcolor=INK2, ncol=3, loc="lower center",
               bbox_to_anchor=(0.45, 1.0), columnspacing=1.4)
-    fig.tight_layout()
+    tight(fig)
     save(fig, OUT, "latency_budget")
     text = "\n\n".join([
         "# Voice delay, step by step", "Averages. Computed from the sources named; only the "

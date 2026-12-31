@@ -27,7 +27,7 @@ import os
 import numpy as np
 
 from field import ANT_DBI, FSPL_1M, SENS
-from plot_matrix import INK, INK2, MUTED, SERIES, md_table, plt, save, style_axis
+from plot_matrix import INK, INK2, MUTED, SERIES, md_table, plt, save, style_axis, tight
 
 SETTING = -18.0         # SX1281 output, dBm
 CONDUCTED = 7.5         # dBm at the module's connector: 26.5 (manual) - 19 (R22)
@@ -94,7 +94,7 @@ def fig_waterfall(d, out):
     ax.set_xticks(range(-100, 21, 20), [str(v).replace("-", "−") for v in range(-100, 21, 20)])
     ax.set_xlabel("signal level, dBm", loc="left")
     style_axis(ax)
-    fig.tight_layout()
+    tight(fig)
     save(fig, out, "waterfall")
 
 
@@ -123,7 +123,7 @@ def fig_margin(out):
     ax.tick_params(which="minor", length=0)
     ax.legend(frameon=False, fontsize=8, labelcolor=INK2, loc="lower center",
               bbox_to_anchor=(0.5, 1.0), ncol=2)
-    fig.tight_layout()
+    tight(fig)
     save(fig, out, "margin")
 
 

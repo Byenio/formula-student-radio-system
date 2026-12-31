@@ -37,6 +37,7 @@ import matplotlib.pyplot as plt                        # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import matrix                                          # noqa: E402
+from polish import to_polish                           # noqa: E402
 
 # --- palette: validated categorical slots, light mode (print) -------------
 SURFACE = "#fcfcfb"
@@ -65,7 +66,7 @@ plt.rcParams.update({
     "xtick.color": MUTED, "ytick.color": INK2, "axes.facecolor": SURFACE,
     "figure.facecolor": SURFACE, "savefig.facecolor": SURFACE,
     "axes.spines.top": False, "axes.spines.right": False,
-    "svg.fonttype": "none",
+    "svg.fonttype": "none", "svg.hashsalt": "sw06",    # same input, same file
 })
 
 
@@ -134,10 +135,27 @@ def style_axis(ax, xgrid=True):
     ax.tick_params(length=0)
 
 
+def tight(fig, **kw):
+    """fig.tight_layout(), remembered so save() can redo it for the Polish texts."""
+    fig.tight_layout(**kw)
+    fig.tight_args = kw
+
+
 def save(fig, out, name):
-    for ext in ("png", "svg"):
-        fig.savefig(os.path.join(out, f"{name}.{ext}"), dpi=300,
-                    bbox_inches="tight")
+    """name.png/.svg, and name_pl.png/.svg with the texts in Polish (polish.py)."""
+    def write(suffix):
+        for ext in ("png", "svg"):
+            fig.savefig(os.path.join(out, f"{name}{suffix}.{ext}"), dpi=300,
+                        bbox_inches="tight",
+                        metadata={"Date": None} if ext == "svg" else None)
+    write("")
+    missing = to_polish(fig)
+    if missing:
+        print(f"{name}: no Polish chart, polish.py lacks {missing}", file=sys.stderr)
+    else:
+        if hasattr(fig, "tight_args"):
+            fig.tight_layout(**fig.tight_args)
+        write("_pl")
     plt.close(fig)
 
 
@@ -235,7 +253,7 @@ def fig_timeline(sets, labels, out, ptt_on=False):
     axes[-1].set_xlabel("time since start of run, s  (%s)" %
                         ("PTT on throughout" if ptt_on else "PTT keyed at ~10 s"))
     axes[0].set_xlim(0, 240)                    # lines are named at their ends
-    fig.tight_layout()
+    tight(fig)
     save(fig, out, "s6_timeline")
 
 

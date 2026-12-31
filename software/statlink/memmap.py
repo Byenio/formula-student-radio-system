@@ -5,6 +5,7 @@ layer.
 
     uv run python memmap.py --build   build stats on/off first (cmake)
     uv run python memmap.py           use the builds already there
+    --preset Car --fw <checkout>/firmware --out figures/final   the final build
 
 Reads the linker .map files of firmware/<board>/build/stats_on and stats_off
 (RelWithDebInfo, bench defaults, only FW_STATS differs). Writes figures/memory/.
@@ -21,7 +22,7 @@ import sys
 from collections import Counter
 
 from plot_matrix import (INK, INK2, OTHER, SERIES, SURFACE, md_table, plt, save,
-                         style_axis)
+                         style_axis, tight)
 
 FW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../firmware")
 OUT = "figures/memory"
@@ -115,11 +116,11 @@ def load(board, kind):
     return flash, ram
 
 
-def build():
+def build(preset):
     for b in REGION:
         for kind, on in (("on", "ON"), ("off", "OFF")):
             cwd = os.path.join(FW, b)
-            subprocess.run(["cmake", "--preset", "RelWithDebInfo", "-B",
+            subprocess.run(["cmake", "--preset", preset, "-B",
                             f"build/stats_{kind}", f"-DFW_STATS={on}"],
                            cwd=cwd, check=True, stdout=subprocess.DEVNULL)
             subprocess.run(["cmake", "--build", f"build/stats_{kind}"], cwd=cwd,
@@ -131,7 +132,7 @@ def identity(board):
         return re.search(r'FW_BUILD_GIT\s+"([^"]+)"', fh.read())[1]
 
 
-def figure(data):
+def figure(data, out):
     fig, axes = plt.subplots(2, 2, figsize=(6.3, 6.4))
     for row, b in zip(axes, REGION):
         for ax, k, what in zip(row, (0, 1), ("flash", "RAM")):
@@ -162,24 +163,30 @@ def figure(data):
             style_axis(ax)
     for ax in axes[1]:
         ax.set_xlabel("KB", fontsize=8)
-    fig.tight_layout(rect=(0, 0.04, 1, 1), w_pad=1.5)
+    tight(fig, rect=(0, 0.04, 1, 1), w_pad=1.5)
     keys = [plt.Rectangle((0, 0), 1, 1, color=c) for c in (SERIES[0], SERIES[1], OTHER)]
     fig.legend(keys, ["firmware", "added by the stats layer",
                       "reserved space"], frameon=False, ncol=3, fontsize=8,
                labelcolor=INK2, loc="lower center")
-    save(fig, OUT, "memory")
+    save(fig, out, "memory")
 
 
 def main():
+    global FW
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--build", action="store_true", help="run cmake first")
-    if ap.parse_args().build:
-        build()
+    ap.add_argument("--preset", default="RelWithDebInfo", choices=("RelWithDebInfo", "Car"))
+    ap.add_argument("--fw", default=FW, help="firmware folder, of another checkout")
+    ap.add_argument("--out", default=OUT)
+    a = ap.parse_args()
+    FW = os.path.abspath(a.fw)
+    if a.build:
+        build(a.preset)
     data = {(b, k): load(b, k) for b in REGION for k in ("on", "off")}
-    os.makedirs(OUT, exist_ok=True)
-    figure(data)
+    os.makedirs(a.out, exist_ok=True)
+    figure(data, a.out)
 
-    parts = ["# Memory map", "", "RelWithDebInfo, GFSK, bench defaults. Bytes. "
+    parts = ["# Memory map", "", f"{'Car preset, FLRC, race settings' if a.preset == 'Car' else 'RelWithDebInfo, GFSK, bench defaults'}. Bytes. "
              "Rows add up to `arm-none-eabi-size`."]
     for b in REGION:
         on, off = data[b, "on"], data[b, "off"]
@@ -191,7 +198,7 @@ def main():
                                                for i in (0, 1)), "", ""))
         parts += ["", f"## {b.capitalize()} ({identity(b)})", "",
                   md_table(["module", "flash", "RAM", "stats: flash", "stats: RAM"], rows)]
-    with open(f"{OUT}/memory.md", "w") as fh:
+    with open(f"{a.out}/memory.md", "w") as fh:
         fh.write("\n".join(parts) + "\n")
     print("\n".join(parts))
 

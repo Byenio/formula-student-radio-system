@@ -33,7 +33,7 @@ from concurrent.futures import ProcessPoolExecutor
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # the workers are the parallelism
 import numpy as np
 
-from plot_matrix import INK, INK2, SERIES, SURFACE, md_table, plt, save, style_axis
+from plot_matrix import INK, INK2, SERIES, SURFACE, md_table, plt, save, style_axis, tight
 
 FS = 8000
 HEADER = 4                          # link header, bytes
@@ -278,7 +278,7 @@ if __name__ == "__main__":
     axes[1].set_title("Codec delay, ms", loc="left", color=INK, fontsize=9)
     for ax in axes:
         style_axis(ax)
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    tight(fig, rect=(0, 0.06, 1, 1))
     for ax, x0 in zip(axes, (0.45, 0.82)):
         fig.legend(*ax.get_legend_handles_labels(), frameon=False, ncol=2, fontsize=8,
                    labelcolor=INK2, loc="lower center", bbox_to_anchor=(x0, 0))

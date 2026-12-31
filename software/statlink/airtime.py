@@ -18,7 +18,7 @@ import sys
 import numpy as np
 
 from phy_compare import LATE
-from plot_matrix import INK, INK2, MUTED, SERIES, SURFACE, md_table, plt, save, style_axis
+from plot_matrix import INK, INK2, MUTED, SERIES, SURFACE, md_table, plt, save, style_axis, tight
 
 SCEN = [("s2_drvptt", "Driver voice"), ("s4_telem", "Telemetry")]
 PHY = [("GFSK 1 Mb/s", "runs_gfsk/*_master_{}"),
@@ -66,7 +66,7 @@ for ax, k, title, fmt in ((axes[0], 0, "Time on air per packet, ms", "{:.2f}"),
     style_axis(ax, xgrid=False)
 axes[0].set_ylim(0, 2.2)
 axes[1].set_ylim(0, 22)
-fig.tight_layout(rect=(0, 0.07, 1, 1))
+tight(fig, rect=(0, 0.07, 1, 1))
 fig.legend(*axes[0].get_legend_handles_labels(), frameon=False, ncol=2, fontsize=8,
            labelcolor=INK2, loc="lower center")
 save(fig, "figures/airtime", "airtime")
@@ -135,7 +135,7 @@ keys = [plt.Line2D([], [], color=SERIES[i], linewidth=3, label=p) for i, (p, _) 
 keys += [plt.Line2D([], [], color=INK2, marker=m, linestyle="", label=n) for _, n, m in KINDS]
 ax.legend(handles=keys, frameon=False, fontsize=8, labelcolor=INK2, ncol=5,
           loc="lower center", bbox_to_anchor=(0.47, 1.0), columnspacing=1.2, handletextpad=0.5)
-fig.tight_layout()
+tight(fig)
 save(fig, "figures/airtime", "limits")
 
 mu = md_table(["setting", "e.i.r.p., dBm", "PHY", "sending", "on air, %", "MU, %", "MU limit",

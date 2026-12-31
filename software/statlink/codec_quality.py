@@ -57,7 +57,7 @@ import numpy as np
 
 from codec_air import FS, Codec2, Opus, lag_ms
 from g711_plc import FADE, LATE, Plc
-from plot_matrix import INK2, MUTED, SERIES, md_table, plt, save, style_axis
+from plot_matrix import INK2, MUTED, SERIES, md_table, plt, save, style_axis, tight
 
 DEMO = os.path.join(HERE, "../../firmware/codec-bench/build/_deps/codec2-src")
 DEMO_FILES = ("raw/hts1.raw", "raw/kristoff.raw", "raw/ve9qrp.raw")
@@ -465,7 +465,7 @@ Codec2 is outside what PESQ was validated for; the listening test decides about 
                 ax.set_ylim(0, 1)
     fig.legend(*axes[0, 0].get_legend_handles_labels(), frameon=False, ncols=3, fontsize=8, handlelength=4,
                labelcolor=INK2, loc="upper center")
-    fig.tight_layout(rect=(0, 0, 1, 0.91))
+    tight(fig, rect=(0, 0, 1, 0.91))
     save(fig, a.out, "codec_quality")
 
 

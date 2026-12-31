@@ -38,7 +38,7 @@ from functools import reduce
 import numpy as np
 
 from codec_air import Codec2, Opus, lag_ms
-from plot_matrix import INK, INK2, SERIES, SURFACE, md_table, plt, save, style_axis
+from plot_matrix import INK, INK2, SERIES, SURFACE, md_table, plt, save, style_axis, tight
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, "../../firmware/codec-bench/build")
@@ -314,7 +314,7 @@ def figure(res, cases, out):
     axes[1].set_title("RAM, KB", loc="left", color=INK, fontsize=9)
     for ax in axes:
         style_axis(ax)
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    tight(fig, rect=(0, 0.06, 1, 1))
     for ax, x0 in zip(axes, (0.45, 0.82)):
         fig.legend(*ax.get_legend_handles_labels(), frameon=False, ncol=3, fontsize=8,
                    labelcolor=INK2, loc="lower center", bbox_to_anchor=(x0, 0),

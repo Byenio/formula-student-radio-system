@@ -31,16 +31,15 @@ import re
 import statistics as st
 import sys
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt                        # noqa: E402
+from plot_matrix import INK2, MUTED, SERIES, SURFACE, plt, save, style_axis, tight
 
 TAG = re.compile(r"_slave_A_p(-?\d+)_(pos\w+?)(_end)?$")
 SETTLE_S = 5.0          # drop the first seconds of each run (PTT, ST-LINK swap)
 EXPECTED_RX = 100.0     # S2: ~100 voice packets/s from the master
 P0_DBM = (26.0, 27.0)   # E28 manual v1.3 4.2: SX1281 at 0 dBm -> 26-27 dBm out
 ANT_DBI = 2.0           # 2J0A02 datasheet
+PLACE = {"pos1": "slave position 1", "pos2": "position 2, weaker signal",
+         "pos3": "position 3, stronger signal"}
 EIRP_LIMIT = 10.0       # EN 300 328 threshold we design to
 MARGIN_DB = 2.0
 STD_ATT = [0, 3, 6, 10, 13, 16, 20]
@@ -187,19 +186,20 @@ def main():
     with open(os.path.join(a.out, "sweep.md"), "w") as f:
         f.write("\n".join(lines) + "\n")
 
-    fig, ax = plt.subplots(figsize=(6.5, 4.2))
-    for pos, res in sorted(results.items()):
-        xs = sorted(res["pts"])
-        line, = ax.plot(xs, [res["pts"][x] for x in xs], "o-", label=pos)
-        ax.plot([-18, 0], [res["pts"][-18], res["pts"][-18] + 18], ":",
-                color=line.get_color(), alpha=0.6)
-    ax.set_xlabel("SX1281 TX setting [dBm]")
-    ax.set_ylabel("median RSSI at the slave [dBm]")
-    ax.set_title("TX power sweep (dotted: linear PA, 1 dB/dB)")
-    ax.grid(alpha=0.3)
-    ax.legend()
-    fig.tight_layout()
-    fig.savefig(os.path.join(a.out, "sweep.png"), dpi=150)
+    fig, ax = plt.subplots(figsize=(6.3, 3.6))
+    for i, (pos, res) in enumerate(sorted(results.items())):
+        xs, c = sorted(res["pts"]), SERIES[i]
+        ax.plot([-18, 0], [res["pts"][-18], res["pts"][-18] + 18], ":", color=c, linewidth=1.4)
+        ax.plot(xs, [res["pts"][x] for x in xs], "o-", color=c, linewidth=2, markersize=6,
+                markeredgecolor=SURFACE, label=PLACE.get(pos, pos))
+    ax.plot([], [], ":", color=MUTED, linewidth=1.4, label="1 dB per 1 dB")
+    ax.set_xticks(range(-18, 1, 3))
+    ax.set_xlabel("SX1281 power setting, dBm")
+    ax.set_ylabel("received level, dBm (median)")
+    style_axis(ax, xgrid=False)
+    ax.legend(frameon=False, fontsize=8, labelcolor=INK2)
+    tight(fig)
+    save(fig, a.out, "sweep")
     print(f"\nwrote {a.out}/sweep.md and sweep.png")
 
 

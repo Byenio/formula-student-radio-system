@@ -21,7 +21,7 @@ import tempfile
 
 import numpy as np
 
-from plot_matrix import INK, INK2, MUTED, SERIES, md_table, plt, save, style_axis
+from plot_matrix import INK, INK2, MUTED, SERIES, md_table, plt, save, style_axis, tight
 
 CORE = "../../firmware/master/Core"
 OUT = "figures/mulaw_snr"
@@ -95,7 +95,7 @@ def main():
     ax.set_ylabel("signal to noise, dB")
     style_axis(ax, xgrid=False)
     ax.legend(frameon=False, fontsize=8, labelcolor=INK2, loc="lower right")
-    fig.tight_layout()
+    tight(fig)
     save(fig, OUT, "mulaw_snr")
 
     pick = [0, -3, -6, -11, -20, -30, -40, -50, -60]

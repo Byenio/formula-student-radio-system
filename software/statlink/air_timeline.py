@@ -27,7 +27,7 @@ import random
 
 import matrix
 from plot_matrix import (INK, INK2, MUTED, SERIES, SURFACE, md_table, plt, save,
-                         style_axis)
+                         style_axis, tight)
 
 OUT = "figures/air_timeline"
 UP_VOICE, AIR_VOICE = 0.686, 0.980
@@ -162,7 +162,7 @@ def figure(logs):
         ax.set_title(titles[name], loc="left", color=INK, fontsize=9)
         style_axis(ax)
     axes[-1].set_xlabel("time, ms (model from measured durations)")
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    tight(fig, rect=(0, 0.06, 1, 1))
     fig.legend([plt.Rectangle((0, 0), 1, 1, facecolor=f, edgecolor=MUTED)
                 for f in (MUTED, SURFACE)], ["received", "lost"], frameon=False,
                ncol=2, fontsize=8, labelcolor=INK2, loc="lower center")
