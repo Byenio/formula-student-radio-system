@@ -106,6 +106,8 @@ message(STATUS "Statistics layer: ${FW_STATS}")
 # The radio ones are visible at runtime (stats radio.tx_power, radio.rx_gain);
 # the commit hash in the schema does not change, so name the run accordingly.
 set(FW_DEFS "" CACHE STRING "Extra compile definitions for experiment builds (;-list)")
+# Name of the variant, added to the build type in every log. Set by the Car preset.
+set(FW_VARIANT "" CACHE STRING "Variant name for the build identity")
 if(FW_DEFS)
     message(WARNING "Experiment defines: ${FW_DEFS} -- not the default build")
     add_compile_definitions(${FW_DEFS})
@@ -201,6 +203,7 @@ add_custom_target(build_info
                   -DSRC_DIR=${CMAKE_SOURCE_DIR}
                   -DBUILD_TYPE=${CMAKE_BUILD_TYPE}
                   -DOPT_OVERRIDE=${FW_OPT_OVERRIDE}
+                  -DVARIANT=${FW_VARIANT}
                   -P ${CMAKE_SOURCE_DIR}/cmake/build_info.cmake
                   BYPRODUCTS ${BUILD_INFO_DIR}/build_info.h
                   COMMENT "Stamping build identity"
