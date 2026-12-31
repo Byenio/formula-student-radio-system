@@ -54,6 +54,14 @@ extern "C" {
 #define CAN_LIVENESS_TIMEOUT_MS     350U
 #endif
 
+/* Bench test, never for a real build: 1 puts the peripheral in internal
+   loopback and plays a 20 s script of RADIO_CONTROL messages into it, so the
+   receive path can be proven without a CAN bus. The script is in can_bus.c.
+   The transceiver and the wiring are not part of the test. */
+#ifndef CAN_LOOPBACK_TEST
+#define CAN_LOOPBACK_TEST           0
+#endif
+
 /**
   * @brief Bring up the transceiver and the CAN peripheral, and start receiving.
   *        Call alongside the other init functions.
