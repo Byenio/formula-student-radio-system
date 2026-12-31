@@ -1,0 +1,11 @@
+S6 on the slave with the old and new SPI clock in turn, GFSK: is the higher telemetry loss in runs_spi6m_gfsk the build or the room?
+date: 2026-12-30; master 5af9162b (build/m4a_gfsk), sim 59dfb5c, 200 rec/s, RS-485 1 Mbaud, -18 dBm; radio_station open, PTT on
+old = slave 5af9162b (build/m4a_gfsk, SPI 1.5 MHz), new = slave a817329d (build/gfsk, 6 MHz); 90 s per run, planned old new old new
+110720 slave s6_old: telemetry from the master stopped at 11:08:47, ~85 s in, and did not come back. Count only the first 84 s.
+  Nobody touched the setup (Marcel). The slave was flashed 5 s LATER, so the flash is not the cause. The slave kept sending voice.
+  The new build then heard nothing either (script stopped, no run recorded).
+  MINIE plugged into the master ~11:12: the master restarted (reset_csr 0x04000000: reset pin only, no brown-out), then
+  everything worked. Its counters from the silence are lost. Nucleo not touched, its LED was blinking; no LED blinking on the master.
+master s6_soak: 10 min on the master to catch the silence if it comes back
+  (11:13, uptime 94-693 s): silence did not come back; 50/s sent throughout, pit voice 134 gaps in 59 571 packets (0.22 %)
+comparison restarted from scratch: runs_1e_gfsk

@@ -1,0 +1,28 @@
+FLRC half of the GFSK vs FLRC matrix (roadmap 4a). GFSK half: runs_gfsk
+date: 2026-12-29, right after the GFSK half, same setup and places
+firmware commit: master 5af9162b, slave 5af9162b (both read from the schema)   build: RelWithDebInfo
+  master FW_DEFS RADIO_PHY=1;RS485_BENCH_BAUD=1000000U; slave FW_DEFS RADIO_PHY=1; radio.phy 3 (FLRC) read back on both
+sim, RS-485 (1 Mbaud), relay gap, TX power, antennas, distance, channel: as in runs_gfsk/notes.txt
+order: all six slave runs first, then all six master runs
+rule: a run with a 2 s reception gap is repeated once, both kept (as in the GFSK half)
+per run (start time is in the folder name):
+slave s1_idle 165604: ok
+slave s2_drvptt 170118: ok, driver PTT from ~10 s
+  RSSI in slave s2: median -35 dBm (-45..-31) against -27 (-31..-25) in the GFSK s2. Cause not known. Marcel: nothing was
+  touched or shifted, antennas are taped down
+slave s3_pitptt 170725: ok, app PTT from ~9 s
+slave s4_telem 171314: ok
+slave s5_telem_drvptt 172015: ok, driver PTT from ~10 s
+slave s6_telem_pitptt 172456: ok, app PTT from ~18 s
+MINIE moved to the master and Nucleo unplugged before master s1
+master s1_idle 173157: ok
+master s2_drvptt 173621: ok, driver PTT from ~11 s
+master s3_pitptt 174306: ok, app PTT from ~11 s. RSSI -26 dBm here, as in the GFSK master runs, so FLRC does
+  not simply read lower. The master's last reading while the MINIE was still on the slave was -40: the level seems to
+  follow the MINIE and its cable moving between the boards (not proven)
+  Marcel, before master s4: a tea cup had stood between the antennas for some time between measurements, put there without
+  noticing; removed before master s4. Which runs it affected is not known. It could also explain the lower RSSI above
+Marcel, 2026-12-29: don't use the signal levels (RSSI) from this matrix, because of the tea cup; packet rates, losses and CPU are fine to use
+master s4_telem 174920: ok
+master s5_telem_drvptt 175536: ok, driver PTT from ~11 s
+master s6_telem_pitptt 180008: ok, app PTT from ~11 s

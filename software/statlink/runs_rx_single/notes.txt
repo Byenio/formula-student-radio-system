@@ -1,0 +1,14 @@
+Receive mode fix (DECISIONS R38, TESTING 3b): single receive instead of continuous, and a radio reset after a lock-up
+date: 2026-12-30, 19:23-19:56, FLRC (radio.phy 3), on the desk, TX power -18 dBm; telemetry from the Nucleo at 1 Mbaud
+builds, RelWithDebInfo: "after" = 7b701e3b, "lockup" = 7b701e3b with RADIO_TEST_LOCKUP_S=10 (locks the radio up on purpose every 10 s), "before" = d98ddd97 (old receive code, counters only)
+the other board always ran "after"
+per run (start time is in the folder name):
+slave lockup_s6 192343: 6 forced lock-ups, 6 recovered, 0.3 s without traffic each, one 0.65 s
+master lockup_s6 192615: 6 forced lock-ups, 6 recovered, no gap of 0.25 s
+master s6 after 192725: ONE LOCK-UP NOT FORCED, 72 s after start: a transmission never ended, then BUSY stayed high for over 100 ms; the reset brought the radio back
+master s6 after_long 192958 (10 min): no lock-up; same power-up as the run before
+master s6 before_long 194014 (10 min): no lock-up
+slave s6 after 195234: ok
+slave s5 after 195450: ok
+The burst run on the same builds is runs_load/20261230-195812_flrc_rx_single
+Not answered: whether the new receive code causes the lock-up in 192725. One event in about 12 min against none in 10 is too little.

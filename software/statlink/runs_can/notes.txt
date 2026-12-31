@@ -1,0 +1,10 @@
+CAN PTT receive path in FDCAN internal loopback (BACKLOG P0 "CAN PTT filter"), on the master, 2026-12-31
+builds, RelWithDebInfo with CAN_LOOPBACK_TEST=1 (other flags default, so GFSK and RS-485 at 115200: no radio link or telemetry in these runs):
+  nofilter = 583fd178, StdFiltersNbr 0 as in every build before; filter = ba205745, StdFiltersNbr 1 set in CubeMX
+the test script (can_bus.c) repeats every 20 s and sends 170 RADIO_CONTROL messages (0x480) per cycle, each followed by one on 0x481 with the PTT bit set
+nofilter 143841, 42 s: can.rx 0, can.errors 0: messages sent, all rejected. RXGFC 0x0000002B: LSS 0, no standard filter in use
+filter 144642, 62 s: RXGFC 0x0001002B: LSS 1
+  can.rx 510 after three cycles = 3 x 170; can.errors 0, so no 0x481 got through and every message could be queued
+  PTT bit 1 opens the mic; frozen counter: 30 stale per cycle, link dropped and mic closed about 0.3-0.4 s after the last fresh message; silence: the same
+  link drops 6 = 2 per cycle
+Proves: filter, interrupt, message decoding, liveness timeout, mic control. Does not prove: transceiver, wiring, bit timing against another node, the VCU side.

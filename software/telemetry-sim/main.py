@@ -52,7 +52,9 @@ except ImportError:
 # ----------------------------------------------------------------- protocol
 
 SYNC0, SYNC1 = 0xA5, 0x5A
-MAX_PAYLOAD = 251
+# RS-485 contract: 123 B per frame, the FLRC radio limit, whatever PHY the
+# radio is built for (was 251, the GFSK limit). See VCU_RS485_TELEMETRY_SPEC.md.
+MAX_PAYLOAD = 123
 CRC_POLY, CRC_INIT = 0x1021, 0xFFFF
 
 

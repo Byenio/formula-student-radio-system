@@ -1,0 +1,10 @@
+Telemetry under load (roadmap 1c), one continuous recording with telem_load.py
+date: 2026-12-29
+firmware: master 5af9162b RelWithDebInfo, read from the schema (radio.phy 3 = FLRC, RS-485 at 1 Mbaud). Slave: last flashed
+  with m4a_flrc 5af9162b for the matrix of the same day, not read back here (no ST-LINK on it)
+sim: 59dfb5c, 200 rec/s, cap 123 B, 20 ms flush
+TX power -18 dBm, antennas as in the matrix of the same day
+Marcel: pressed B1 (burst mode) after ~3.5 min of steady traffic, keyed the driver's PTT about a minute later, left it on, nobody
+  spoke on purpose. radio_station closed
+master over statlink on the MINIE, slave over its USB port
+recorded by Claude

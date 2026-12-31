@@ -28,6 +28,7 @@
 #include "rs485.h"
 #include "can_bus.h"
 #include "safety.h"
+#include "stats.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -183,6 +184,9 @@ int main(void)
   myTask02Handle = osThreadNew(StartTask02, NULL, &myTask02_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
+  /* First: starts the cycle counter every other module's timing relies on,
+     and sends the boot-time schema before anything else can fail. */
+  Stats_Init();
   Audio_Init();
   E28_Init();
   RS485_Init();
@@ -405,7 +409,7 @@ static void MX_FDCAN1_Init(void)
   hfdcan1.Init.DataSyncJumpWidth = 1;
   hfdcan1.Init.DataTimeSeg1 = 1;
   hfdcan1.Init.DataTimeSeg2 = 1;
-  hfdcan1.Init.StdFiltersNbr = 0;
+  hfdcan1.Init.StdFiltersNbr = 1;
   hfdcan1.Init.ExtFiltersNbr = 0;
   hfdcan1.Init.TxFifoQueueMode = FDCAN_TX_FIFO_OPERATION;
   if (HAL_FDCAN_Init(&hfdcan1) != HAL_OK)
@@ -548,8 +552,21 @@ static void MX_USART1_UART_Init(void)
 
      No RX inversion: the bench source now drives both lines of the pair in
      antiphase, which produces the same polarity a real RS-485 driver does.
-     The received signal is therefore an ordinary UART. */
-  huart1.AdvancedInit.AdvFeatureInit      = UART_ADVFEATURE_RXOVERRUNDISABLE_INIT
+     The received signal is therefore an ordinary UART.
+
+     Baud: RS485_BENCH_BAUD, matching the Nucleo's bit-banged transmitter
+     (BB_DIFF_BAUD). The bench was moved off 1 Mbaud when every byte failed
+     with a noise error, but that was measured on the PD6 wiring fault, so
+     whether the bit-banger can do 1 Mbaud is untested (BACKLOG). The car
+     build keeps CubeMX's 1 Mbaud, untouched.
+
+     SWAP_INIT must stay in this mask: the PCB has R/D swapped onto PA9/PA10,
+     and this second HAL_UART_Init re-applies only the features listed here.
+     (Without it the swap survived only because UART_SetConfig happens not to
+     touch CR2.SWAP.) huart1.AdvancedInit.Swap is still ENABLE from above. */
+  huart1.Init.BaudRate                    = RS485_BENCH_BAUD;
+  huart1.AdvancedInit.AdvFeatureInit      = UART_ADVFEATURE_SWAP_INIT
+                                          | UART_ADVFEATURE_RXOVERRUNDISABLE_INIT
                                           | UART_ADVFEATURE_DMADISABLEONERROR_INIT;
   huart1.AdvancedInit.OverrunDisable      = UART_ADVFEATURE_OVERRUN_DISABLE;
   huart1.AdvancedInit.DMADisableonRxError = UART_ADVFEATURE_DMA_ENABLEONRXERROR;

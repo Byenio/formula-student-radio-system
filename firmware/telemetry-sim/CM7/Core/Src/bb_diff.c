@@ -52,6 +52,11 @@ void BbDiff_Init(void)
   /* Idle is a mark. */
   bb_set_bit(1U);
 
+  /* Without the instruction cache the bit loop runs from flash and takes longer
+     than the 64 cycles a bit lasts at 1 Mbaud, so the output came out at about
+     950 kbaud (measured from the master's receiver, 2026-12-29). */
+  SCB_EnableICache();
+
   /* DWT cycle counter, used as the bit clock. More precise than a delay loop
      and immune to compiler optimisation changing the loop's length. */
   CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;

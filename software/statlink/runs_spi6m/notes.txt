@@ -1,0 +1,6 @@
+S6 (telemetry + pit PTT) after the slave's radio SPI went from 1.5 to 6 MHz: has the pit's voice suffered? (roadmap 1e)
+date: 2026-12-29, two runs of 62 s, one ST-LINK V3 MINIE, slave first (20:11), then master (20:27)
+firmware, read from the schemas: slave 6e143c90, master 5af9162b, both RelWithDebInfo, RADIO_PHY=1 (FLRC), TX power -18 dBm
+sim: 59dfb5c, 200 rec/s, cap 123 B, 20 ms flush
+radio_station open with PTT on in both runs; the MINIE was moved from the slave to the master between them
+compare with runs_flrc/*_s6_* (slave SPI 1.5 MHz)

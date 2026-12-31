@@ -1,0 +1,121 @@
+      -------------------------------------------------------------------
+                        STM32CubeProgrammer v2.23.0                  
+      -------------------------------------------------------------------
+
+ST-LINK SN  : 0022002D3235511237333439
+ST-LINK FW  : V3J17M11
+Board       : STLINK-V3MINIE
+Voltage     : 3.31V
+SWD freq    : 3300 KHz
+Connect mode: Hot Plug
+Reset mode  : Software reset
+Device ID   : 0x479
+Revision ID : Rev Z
+Device name : STM32G491xx
+NVM size    : 512 KBytes
+Device type : MCU
+Device CPU  : Cortex-M4
+BL Version  : 0xD2
+
+
+Reading 32-bit memory content
+  Size          : 4 Bytes
+  Address:      : 0x20002AA4
+0x20002AA4 : 0038D503
+
+
+
+Reading 32-bit memory content
+  Size          : 4 Bytes
+  Address:      : 0x20000790
+0x20000790 : 000047B6
+
+
+
+Reading 32-bit memory content
+  Size          : 4 Bytes
+  Address:      : 0x20000AC8
+0x20000AC8 : 00000001
+
+
+
+Reading 32-bit memory content
+  Size          : 4 Bytes
+  Address:      : 0x20000BEC
+0x20000BEC : 00016F18
+
+
+
+Reading 32-bit memory content
+  Size          : 4 Bytes
+  Address:      : 0x20000BE8
+0x20000BE8 : 0002DA47
+
+
+
+Reading 32-bit memory content
+  Size          : 68 Bytes
+  Address:      : 0x200017D8
+0x200017D8 : 00000000 00000000 00000000 00000000
+0x200017E8 : 00000000 00000000 00000000 00000000
+0x200017F8 : 00000000 00000000 00000000 00000000
+0x20001808 : 00000000 00000000 00000000 00000000
+0x20001818 : 00000000
+
+
+
+Reading 32-bit memory content
+  Size          : 4 Bytes
+  Address:      : 0x2000B914
+0x2000B914 : 200060B8
+
+
+
+Reading 32-bit memory content
+  Size          : 4 Bytes
+  Address:      : 0x40021000
+0x40021000 : 030B0500
+
+
+
+Reading 32-bit memory content
+  Size          : 32 Bytes
+  Address:      : 0x40013000
+0x40013000 : 00000000 00000000 00000000 00000000
+0x40013010 : 00000000 00000000 00000000 00000000
+
+Reading 32-bit memory content
+  Size          : 32 Bytes
+  Address:      : 0x40003800
+0x40003800 : 00000374 00001708 00000002 00004345
+0x40003810 : 00000007 00000000 00000000 00000000
+
+Reading 32-bit memory content
+  Size          : 32 Bytes
+  Address:      : 0x40003C00
+0x40003C00 : 00000000 00000000 00000000 00000000
+0x40003C10 : 00000000 00000000 00000000 00000000
+
+Reading 32-bit memory content
+  Size          : 24 Bytes
+  Address:      : 0x48000000
+0x48000000 : AAA953EF 00000000 0C000010 64000000
+0x48000010 : 0000DE24 00000000
+
+
+
+Reading 32-bit memory content
+  Size          : 24 Bytes
+  Address:      : 0x48000400
+0x48000400 : A95740BF 00000000 000000C0 00000800
+0x48000410 : 0000D800 00001800
+
+
+
+Reading 32-bit memory content
+  Size          : 24 Bytes
+  Address:      : 0x48000800
+0x48000800 : D3FFFFFF 00000000 00000000 04000000
+0x48000810 : 00002000 00000000
+
+

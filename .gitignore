@@ -63,3 +63,17 @@ cmake-*/
 
 sw06_canapka/
 *.wav
+
+*.md
+!README.md
+docs/
+__pycache__/
+
+# trial runs of codec_quality.py on demo speech, not results
+software/statlink/figures/codec_quality_demo/
+
+# test speech is kept, recordings are not
+!resources/speech/**/*.wav
+
+# listening tests, made by codec_quality.py
+software/statlink/listening/

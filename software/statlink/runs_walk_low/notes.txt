@@ -1,0 +1,14 @@
+Distance walk, GFSK against FLRC. Covers runs_walk_low, runs_walk_high and walk_log.csv
+date: 2026-12-30, 15:27-16:34, one person, outdoors; slave logged on the laptop, master fixed with driver PTT on (100 voice packets/s, no telemetry)
+master 7c20bc0e (GFSK and FLRC images), slave a817329d, RelWithDebInfo, TX power -18 dBm, no attenuators; radio.phy read back in every run
+33 s per run, the first 3 s not used
+order: GFSK low then high (15:27-15:48), FLRC low then high (15:51-16:22), GFSK again at 5, 180 and 120 m (16:25-16:34)
+
+Everything below is from Marcel, afterwards, the same day:
+antenna heights: low = both about 10 cm above the ground; high = one antenna on a 50 cm block, the other held by hand with the laptop. (walk.py and WALK.md say 0.3 m and 1 m: that was the plan, not what was done)
+5-25 m: clear line of sight
+50-80 m: a small hill in between
+150, 200, 210 m: the hill and some fences, possibly an automatic gate with a radio, Wi-Fi around
+120 m "sight": probably close to no obstruction; 180 m "sight": maybe something partly in the way. Both are at a different spot from the other points
+
+The two GFSK runs at 210 m were recorded with the wrong height flag and moved to the right folder afterwards; their meta.json and walk_log.csv still show the old one.

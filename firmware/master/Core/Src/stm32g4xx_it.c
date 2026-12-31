@@ -93,6 +93,9 @@ void NMI_Handler(void)
   /* USER CODE END NonMaskableInt_IRQn 0 */
   HAL_RCC_NMI_IRQHandler();
   /* USER CODE BEGIN NonMaskableInt_IRQn 1 */
+  /* A clock failure has already ended in HAL_RCC_CSSCallback (safety.c).
+     Anything else that raises an NMI is just as fatal. */
+  Safety_Fault(SAFETY_FAULT_CPU, "NMI");
    while (1)
   {
   }

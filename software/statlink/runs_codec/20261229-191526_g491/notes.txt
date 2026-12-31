@@ -1,0 +1,7 @@
+date: 2026-12-29
+firmware: codec-bench 3aca9936 (clean), RelWithDebInfo, on the master board (STM32G491), flashed and verified over the ST-LINK V3 MINIE
+one pass from a board reset, recorded with codec_cpu.py at 1 Mbaud
+radio held in reset; telemetry sim left connected and running (the bench does not use RS-485, interrupts off)
+packets, stack and state are identical to the QEMU run of the same commit
+before and after: the radio firmware m4a_flrc (5af9162b); written back and compared with a backup, identical
+flashing and recording done by Claude, at Marcel's request

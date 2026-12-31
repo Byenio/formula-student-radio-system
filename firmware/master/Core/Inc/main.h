@@ -91,8 +91,13 @@ void Error_Handler(void);
 #define STATUS_LED1_BLINK_PERIOD_MS 500U
 #define E28_SPI_HANDLE hspi2
 #define E28_ROLE_TRANSMITTER 1
+/* Bench defaults. The Car preset sets both to 0 from the build. */
+#ifndef AUDIO_PATH
 #define AUDIO_PATH 0
-#define RS485_BENCH_TEST 0
+#endif
+#ifndef RS485_BENCH_TEST
+#define RS485_BENCH_TEST 1
+#endif
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus

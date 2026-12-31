@@ -162,6 +162,10 @@ static void safety_busy_wait_ms(uint32_t ms)
 /** @brief Blink the fault code forever: N pulses, then a pause. */
 static void safety_blink_forever(uint32_t code)
 {
+  /* After a crystal failure the core runs from the 16 MHz HSI, not the PLL,
+     and the waits below would be ten times too long to count. */
+  SystemCoreClockUpdate();
+
   for (;;)
   {
     for (uint32_t pulse = 0U; pulse < code; pulse++)
@@ -284,6 +288,17 @@ void Safety_CpuFault(const uint32_t *frame, uint32_t exc_return, uint32_t vector
 
   Safety_Fault(SAFETY_FAULT_CPU, name);
 }
+
+#if defined(STM32G491xx)
+/* Clock Security System: the crystal stopped. The hardware has already moved
+   the core to the HSI and raised the NMI; HAL_RCC_NMI_IRQHandler calls this.
+   The PLL is gone, so the radio, RS-485 and audio timing are all wrong. Only
+   the master enables the CSS (HAL_RCC_EnableCSS in main.c). */
+void HAL_RCC_CSSCallback(void)
+{
+  Safety_Fault(SAFETY_FAULT_CLOCK, "HSE");
+}
+#endif
 
 const safety_record_t *Safety_GetRecord(void)
 {

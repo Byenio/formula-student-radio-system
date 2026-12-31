@@ -1,0 +1,51 @@
+clip,speech,codec,loss,percent
+001,female1_0,Opus 16k VBR 20 ms c0,bursts,10
+002,female1_0,Codec2 700C,none,0
+003,male2_0,Codec2 700C,bursts,10
+004,female1_0,Opus 16k VBR 20 ms c5,none,0
+005,male2_0,Opus 16k VBR 20 ms c2,none,0
+006,male2_0,Codec2 3200,bursts,10
+007,female1_0,Opus 16k VBR 20 ms c2,random,5
+008,female1_0,Opus 16k VBR 20 ms c5,random,5
+009,male2_0,"µ-law, Appendix I",none,0
+010,male2_0,Opus 16k VBR 20 ms c0,bursts,10
+011,male2_0,Codec2 3200,none,0
+012,female1_0,"µ-law, silence (now)",none,0
+013,female1_0,"µ-law, Appendix I",bursts,10
+014,female1_0,Codec2 1300,bursts,10
+015,male2_0,original,none,0
+016,male2_0,"µ-law, silence (now)",none,0
+017,female1_0,Codec2 700C,bursts,10
+018,male2_0,Opus 16k VBR 20 ms c5,none,0
+019,female1_0,original,none,0
+020,male2_0,Codec2 3200,random,5
+021,male2_0,Opus 16k VBR 20 ms c0,none,0
+022,male2_0,Opus 16k VBR 20 ms c5,bursts,10
+023,male2_0,Codec2 700C,random,5
+024,male2_0,"µ-law, Appendix I",bursts,10
+025,female1_0,"µ-law, Appendix I",random,5
+026,female1_0,Codec2 1300,none,0
+027,female1_0,Codec2 3200,random,5
+028,female1_0,"µ-law, silence (now)",bursts,10
+029,male2_0,Codec2 700C,none,0
+030,female1_0,Opus 16k VBR 20 ms c2,bursts,10
+031,male2_0,Opus 16k VBR 20 ms c0,random,5
+032,male2_0,"µ-law, silence (now)",bursts,10
+033,female1_0,"µ-law, Appendix I",none,0
+034,male2_0,Opus 16k VBR 20 ms c2,bursts,10
+035,male2_0,"µ-law, silence (now)",random,5
+036,male2_0,Codec2 1300,random,5
+037,female1_0,"µ-law, silence (now)",random,5
+038,female1_0,Codec2 700C,random,5
+039,female1_0,Opus 16k VBR 20 ms c0,none,0
+040,male2_0,"µ-law, Appendix I",random,5
+041,female1_0,Opus 16k VBR 20 ms c2,none,0
+042,female1_0,Opus 16k VBR 20 ms c5,bursts,10
+043,female1_0,Codec2 1300,random,5
+044,female1_0,Opus 16k VBR 20 ms c0,random,5
+045,male2_0,Opus 16k VBR 20 ms c5,random,5
+046,female1_0,Codec2 3200,bursts,10
+047,male2_0,Opus 16k VBR 20 ms c2,random,5
+048,female1_0,Codec2 3200,none,0
+049,male2_0,Codec2 1300,none,0
+050,male2_0,Codec2 1300,bursts,10

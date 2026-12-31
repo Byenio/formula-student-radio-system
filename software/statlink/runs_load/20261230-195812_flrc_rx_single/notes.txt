@@ -1,0 +1,5 @@
+Telemetry bursts with the new receive code (DECISIONS R38), to compare with 20261229-200110_flrc_spi6m
+date: 2026-12-30, 19:58-20:07, FLRC, both boards 7b701e3b RelWithDebInfo, statlink on the slave, radio_station closed
+phases: steady 1 min, bursts 1 min, bursts + driver PTT 1 min, then steady + driver PTT for the rest
+Stopped by hand: the two burst phases were a few seconds short of the 65 s the script waits for, so it would not have stopped by itself. That is why there is no meta.json next to this file.
+No lock-up, reset or re-arm on the slave. The master was not logged.

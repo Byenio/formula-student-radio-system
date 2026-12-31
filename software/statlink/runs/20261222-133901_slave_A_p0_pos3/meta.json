@@ -1,0 +1,17 @@
+{
+ "tag": "A_p0_pos3",
+ "board": "slave",
+ "source": "usb LINK_STATS",
+ "started": "2026-12-22T13:39:01",
+ "ended": "2026-12-22T13:39:32",
+ "port": "/dev/serial/by-id/usb-STMicroelectronics_STM32_USB_Device_000000000001-if00",
+ "argv": [
+  "usb_rssi.py",
+  "/dev/serial/by-id/usb-STMicroelectronics_STM32_USB_Device_000000000001-if00",
+  "--tag",
+  "A_p0_pos3",
+  "--duration",
+  "30"
+ ],
+ "link_stats": 61
+}

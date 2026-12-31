@@ -1,0 +1,9 @@
+Repeat of runs_load/20261229-193052_flrc with the slave's radio SPI at 6 MHz instead of 1.5 (roadmap 1e)
+date: 2026-12-29
+firmware: slave 6e143c90 RelWithDebInfo, RADIO_PHY=1 (FLRC), read from the schema; flashed and verified by Claude over the
+  ST-LINK V3 MINIE, backup before it identical to m4a_flrc 5af9162b
+  master not read back in this run (no ST-LINK on it); it was 5af9162b (m4a_flrc) in the run before, not flashed since
+sim: 59dfb5c, 200 rec/s, cap 123 B, 20 ms flush
+TX power -18 dBm; the boards were powered off and the MINIE moved to the slave between the two runs
+Marcel: B1, driver's PTT, B1 again, nobody spoke on purpose. radio_station closed
+first analysis stopped on a script error (no bursts in the last phase); script fixed, the recording was not affected

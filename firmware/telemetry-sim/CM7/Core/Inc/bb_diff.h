@@ -46,7 +46,21 @@ extern "C" {
 #include "main.h"
 #include <stdint.h>
 
-/* Must match the master board's USART1 setting. */
+/* Must equal RS485_BENCH_BAUD in the master's rs485.h, which the master uses
+   when built with RS485_BENCH_TEST = 1. The real VCU link is 1 Mbaud.
+
+   Why 115200 and not 1 Mbaud: the bench link was brought up at 115200, and
+   that is the rate most of the datasets used. 1 Mbaud works too, with
+   FW_DEFS="BB_DIFF_BAUD=1000000U" (proven 2026-12-29: 61 s, 3061 frames, no
+   errors). It failed before for two separate reasons:
+   first the leads were on PD5/PD6 instead of PD4/PD5, and then the bit loop,
+   running from flash without the instruction cache, was too slow and sent at
+   about 950 kbaud. BbDiff_Init now enables the cache.
+
+   115200 is far more than the traffic needs (200 records/s is ~3 kB/s, about
+   a quarter of the link), so the bench measurements do not depend on it --
+   except the master's RS-485 byte timing, which is 8.7x slower than on the
+   car. Do not change it in the middle of a measurement campaign. */
 #ifndef BB_DIFF_BAUD
 #define BB_DIFF_BAUD            115200U
 #endif

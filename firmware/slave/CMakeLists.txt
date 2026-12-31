@@ -21,8 +21,8 @@ cmake_minimum_required(VERSION 3.22)
 
 if(NOT CMAKE_TOOLCHAIN_FILE)
   message(FATAL_ERROR
-            "No toolchain file. Configure through a preset, e.g. "
-            "`cmake --preset Debug`, rather than calling cmake directly.")
+          "No toolchain file. Configure through a preset, e.g. "
+          "`cmake --preset Debug`, rather than calling cmake directly.")
 endif()
 
 project(slave C CXX ASM)
@@ -87,6 +87,31 @@ endif()
 
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 
+# --- Statistics and instrumentation -------------------------------------------
+# ON for bench and measurement builds. OFF removes the whole layer -- perf
+# markers become no-ops, statlink/stats compile to empty objects, and on the
+# master FreeRTOS run-time stats are off too. Comparing an ON and an OFF build
+# of the same commit is how the layer's own cost is measured.
+#     cmake --preset RelWithDebInfo -DFW_STATS=OFF
+option(FW_STATS "Build the statistics and instrumentation layer" ON)
+message(STATUS "Statistics layer: ${FW_STATS}")
+
+# --- Experiment defines -------------------------------------------------------
+# Extra preprocessor defines for one-off experiment builds, as a ;-list. Never
+# pass them through CMAKE_C_FLAGS: the toolchain file sets the CPU flags via
+# CMAKE_C_FLAGS_INIT, and a user-set CMAKE_C_FLAGS silently replaces them.
+#     cmake --preset RelWithDebInfo -B build/hs_off -DFW_DEFS="RADIO_RX_HIGH_SENSITIVITY=0"
+#     cmake --preset RelWithDebInfo -B build/p12 -DFW_DEFS="RADIO_TX_POWER_DBM=-12"
+# The radio ones are visible at runtime (stats radio.tx_power, radio.rx_gain);
+# the commit hash in the schema does not change, so name the run accordingly.
+set(FW_DEFS "" CACHE STRING "Extra compile definitions for experiment builds (;-list)")
+# Name of the variant, added to the build type in every log. Set by the Car preset.
+set(FW_VARIANT "" CACHE STRING "Variant name for the build identity")
+if(FW_DEFS)
+  message(WARNING "Experiment defines: ${FW_DEFS} -- not the default build")
+  add_compile_definitions(${FW_DEFS})
+endif()
+
 # --- Compile options ----------------------------------------------------------
 add_compile_options(
         # One section per function and per variable, so --gc-sections at link
@@ -115,6 +140,7 @@ add_compile_options($<$<COMPILE_LANGUAGE:ASM>:-x$<SEMICOLON>assembler-with-cpp>)
 # the stack silently falls back to its own defaults -- including losing
 # UX_STANDALONE, which is what lets USBX run without ThreadX on this board.
 add_compile_definitions(
+        FW_STATS_ENABLE=$<BOOL:${FW_STATS}>
         USE_HAL_DRIVER
         STM32U375xx
         UX_INCLUDE_USER_DEFINE_FILE
@@ -143,44 +169,62 @@ include_directories(
 # CONFIGURE_DEPENDS re-runs the glob when directory contents change, so a file
 # CubeMX adds is built next time instead of silently missing.
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
-        "Core/*.c"
-        "Core/*.s"
-        "USBX/*.c"
-        "Drivers/*.c"
-        "Middlewares/*.c"
+     "Core/*.c"
+     "Core/*.s"
+     "USBX/*.c"
+     "Drivers/*.c"
+     "Middlewares/*.c"
 )
 
 # --- Link ---------------------------------------------------------------------
 set(LINKER_SCRIPT ${CMAKE_SOURCE_DIR}/STM32U375CETXQ_FLASH.ld)
 
 # Target is plain "slave"; the toolchain file's suffix makes it slave.elf.
-add_executable(${PROJECT_NAME} ${SOURCES}
-               Core/Inc/safety.h
-               Core/Src/safety.c)
+add_executable(${PROJECT_NAME} ${SOURCES})
 
 # Relink when the linker script changes, not only when sources do.
 set_target_properties(${PROJECT_NAME} PROPERTIES LINK_DEPENDS ${LINKER_SCRIPT})
 
 target_link_options(${PROJECT_NAME} PRIVATE
-        -T${LINKER_SCRIPT}
+                    -T${LINKER_SCRIPT}
 
-        # newlib-nano: the reduced C library. Full newlib adds ~1.2 kB .data
-        # and ~0.9 kB .bss of printf machinery this firmware never calls.
-        # Core/Src/syscalls.c and sysmem.c provide the OS stubs, so do NOT add
-        # --specs=nosys.specs as well; the two collide on _write and _sbrk.
-        --specs=nano.specs
+                    # newlib-nano: the reduced C library. Full newlib adds ~1.2 kB .data
+                    # and ~0.9 kB .bss of printf machinery this firmware never calls.
+                    # Core/Src/syscalls.c and sysmem.c provide the OS stubs, so do NOT add
+                    # --specs=nosys.specs as well; the two collide on _write and _sbrk.
+                    --specs=nano.specs
 
-        -Wl,--gc-sections
-        -Wl,--print-memory-usage
-        -Wl,-Map=${PROJECT_BINARY_DIR}/${PROJECT_NAME}.map
+                    -Wl,--gc-sections
+                    -Wl,--print-memory-usage
+                    -Wl,-Map=${PROJECT_BINARY_DIR}/${PROJECT_NAME}.map
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE m)
 
+# --- Build identity -----------------------------------------------------------
+# Regenerates build_info.h (git hash, dirty flag, build type) on every build;
+# the stats layer puts it in every schema frame, so each log names the exact
+# firmware that produced it. See cmake/build_info.cmake.
+set(BUILD_INFO_DIR ${PROJECT_BINARY_DIR}/generated)
+add_custom_target(build_info
+                  COMMAND ${CMAKE_COMMAND}
+                  -DOUT=${BUILD_INFO_DIR}/build_info.h
+                  -DSRC_DIR=${CMAKE_SOURCE_DIR}
+                  -DBUILD_TYPE=${CMAKE_BUILD_TYPE}
+                  -DOPT_OVERRIDE=${FW_OPT_OVERRIDE}
+                  -DVARIANT=${FW_VARIANT}
+                  -P ${CMAKE_SOURCE_DIR}/cmake/build_info.cmake
+                  BYPRODUCTS ${BUILD_INFO_DIR}/build_info.h
+                  COMMENT "Stamping build identity"
+                  VERBATIM
+)
+add_dependencies(${PROJECT_NAME} build_info)
+target_include_directories(${PROJECT_NAME} PRIVATE ${BUILD_INFO_DIR})
+
 # --- Post-build ---------------------------------------------------------------
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-        COMMAND ${CMAKE_OBJCOPY} -O ihex   $<TARGET_FILE:${PROJECT_NAME}> ${PROJECT_NAME}.hex
-        COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${PROJECT_NAME}> ${PROJECT_NAME}.bin
-        COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${PROJECT_NAME}>
-        COMMENT "Generating .hex and .bin, then reporting size"
+                   COMMAND ${CMAKE_OBJCOPY} -O ihex   $<TARGET_FILE:${PROJECT_NAME}> ${PROJECT_NAME}.hex
+                   COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${PROJECT_NAME}> ${PROJECT_NAME}.bin
+                   COMMAND ${CMAKE_SIZE} $<TARGET_FILE:${PROJECT_NAME}>
+                   COMMENT "Generating .hex and .bin, then reporting size"
 )

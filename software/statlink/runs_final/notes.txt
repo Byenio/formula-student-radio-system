@@ -1,0 +1,17 @@
+Final matrix S1-S6 on the build for the car
+date: 2026-12-31, from 14:54
+firmware commit: master and slave 159e4fd6, preset Car (RelWithDebInfo+car: FLRC, -18 dBm, RS485_BENCH_TEST 0 = 1 Mbaud, AUDIO_PATH 0, SAFETY_HALT_ON_FAULT 0); each board flashed once
+telemetry: Nucleo sim at 1 Mbaud, 200 records/s, no bursts; bench, no attenuators on the antennas
+radio_station (87afdff) open and connected in every run; one ST-LINK, so slave runs first, then the master
+
+runs, 240 s each, PTT already on when a run starts; all complete, no reboots, no gaps in the logs:
+slave  145417 s4_telem, 145908 s5_telem_drvptt, 150749 s6_telem_pitptt, 151414 s3_pitptt, 152146 s2_drvptt, 152742 s1_idle
+master 153237 s1_idle, 153718 s2_drvptt, 154157 s3_pitptt, 155130 s4_telem, 155854 s5_telem_drvptt, 160319 s6_telem_pitptt
+in these 12 runs: no TX timeouts, no radio recoveries, no RS-485 errors
+master 160721 soak_s6_1h: S6 for 3600 s, unattended, 16:07-17:07
+  two radio lock-ups on the way into transmit, at 382 s and 1907 s; both recovered by the radio reset, no sending for at most 0.3 s each
+  5 RS-485 frames dropped in each (rs485.queue_full 10 in total), no RS-485 errors
+  pit voice: 567 gaps in 357 450 packets received, so at least 0.16 % lost (radio.seq_gaps counts gaps, a gap can be longer than one packet)
+the short dips in the pit's voice every 15 s (or a multiple) come from the PC, not from the radio
+the slave was not logged during the hour
+analysis: final_matrix.py and plot_matrix.py --ptt-on, figures/final/

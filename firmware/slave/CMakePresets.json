@@ -31,6 +31,15 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "MinSizeRel"
       }
+    },
+    {
+      "name": "Car",
+      "displayName": "Car (RelWithDebInfo with the race settings)",
+      "inherits": "RelWithDebInfo",
+      "cacheVariables": {
+        "FW_DEFS": "RADIO_PHY=1;RADIO_TX_POWER_DBM=E28_TX_POWER_RACE_DBM;SAFETY_HALT_ON_FAULT=0",
+        "FW_VARIANT": "car"
+      }
     }
   ],
   "buildPresets": [
@@ -45,6 +54,10 @@
     {
       "name": "MinSizeRel",
       "configurePreset": "MinSizeRel"
+    },
+    {
+      "name": "Car",
+      "configurePreset": "Car"
     }
   ]
 }

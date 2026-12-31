@@ -1,0 +1,10 @@
+FLRC between GFSK runs in one session: is today's high GFSK loss the PHY or the room?
+date: 2026-12-30, 11:49-12:06; slave only (one ST-LINK V3 MINIE), 90 s per run, two runs per scenario and PHY
+GFSK before this block: runs_1e_gfsk, the "new" runs (11:27-11:42), same slave firmware
+slave a817329d (build/flrc, build/gfsk), master 5af9162b (build/m4a_flrc, build/m4a_gfsk), RelWithDebInfo; radio.phy read back in every run
+TX power -18 dBm; sim 59dfb5c, 200 rec/s, burst off, RS-485 at 1 Mbaud; distance not measured; radio_station open in every run
+S6: app PTT on; S5: driver PTT on. The MINIE was moved to the master and back for each PHY change
+loss against the master's rate in R31 (50.25/s, 150.26/s), slave clock corrected by 0.39 % (R32); two runs each:
+  FLRC S6 telemetry 0.42, 0.51 %; S5 0.12, 0.30 %   (bad packets 5, 5, 5, 2)
+  GFSK S6 telemetry 1.86, 0.37 %; S5 2.02, 4.08 %   (bad packets 26, 0, 88, 123)
+the interference comes and goes (GFSK 0.37 % with 0 bad packets at 12:00) and its source is unknown, so this doesn't rank the PHYs

@@ -1,0 +1,17 @@
+{
+ "tag": "flrc_s4_1m",
+ "board": "slave",
+ "source": "usb LINK_STATS",
+ "started": "2026-12-29T15:10:02",
+ "ended": "2026-12-29T15:11:27",
+ "port": "/dev/serial/by-id/usb-STMicroelectronics_STM32_USB_Device_000000000001-if00",
+ "argv": [
+  "usb_rssi.py",
+  "/dev/serial/by-id/usb-STMicroelectronics_STM32_USB_Device_000000000001-if00",
+  "--tag",
+  "flrc_s4_1m",
+  "--duration",
+  "85"
+ ],
+ "link_stats": 170
+}

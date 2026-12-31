@@ -1,0 +1,7 @@
+date: 2026-12-29, 15:01. First run of the new telemetry sim (59dfb5c, batches capped at 123 B)
+firmware: master bf1a02e2 RelWithDebInfo RADIO_PHY=1 (schema, radio.phy 3); slave believed bf1a02e2 FLRC
+  (last flashed 2026-12-22, not read back here: logged over its own USB, which carries no build)
+sim: 59dfb5c RelWithDebInfo, flashed through the H755's USB bootloader, 200 rec/s, 20 ms flush, burst off
+RS-485: bench link at 115200, PD4/PD5 bit-banged. TX power setting -18
+scenario: telemetry only, no PTT. Slave run with the same timestamp logged by usb_rssi.py
+distance and antenna orientation: not recorded

@@ -51,6 +51,10 @@ PROTO_VERSION = 1
 
 SYNC0, SYNC1 = 0xAA, 0x55
 HEADER_LEN = 4
+# link_proto.h makes this depend on RADIO_PHY: 251 for GFSK, 123 for FLRC.
+# The app cannot tell which PHY the boards run, and here it is only the
+# parser's sanity bound, so it takes the larger one; an FLRC build simply never
+# sends more than 123.
 MAX_OTA_PAYLOAD = 251
 
 PKT_AUDIO = 0x1
@@ -263,6 +267,9 @@ class CanRepublisher:
             msg = self._can.Message(arbitration_id=rec.can_id,
                                     is_extended_id=rec.ext,
                                     data=rec.data,
+                                    # Over 8 bytes only exists in CAN FD, and a
+                                    # receiver drops it if it isn't marked so.
+                                    is_fd=len(rec.data) > 8,
                                     is_rx=not rec.tx)
             self._bus(rec.channel).send(msg, timeout=0)
             return True
@@ -649,8 +656,9 @@ class Station:
         # asking the operator to hunt through Sound Control Panel, the level is
         # trimmed here where it can be seen and adjusted live.
         self.mic_gain = 1.0
-        self.mic_peak = 0        # peak of the last captured block, for the meter
-        self.rx_peak = 0         # peak of the last received frame
+        # Highest peak since the meter was last drawn (the UI resets them).
+        self.mic_peak = 0        # captured audio
+        self.rx_peak = 0         # received audio
 
         self.republisher = None
         self.telem_records = 0        # total CAN records decoded
@@ -696,7 +704,7 @@ class Station:
                 # first frame after keying is already stale.
                 samples = block[:, 0]
                 peak = int(max(abs(int(v)) for v in samples)) if len(samples) else 0
-                self.mic_peak = peak
+                self.mic_peak = max(self.mic_peak, peak)
 
                 if not self.mic_open:
                     continue
@@ -755,7 +763,8 @@ class Station:
 
             if self.play is not None or self.recorder is not None:
                 pcm = mulaw_to_pcm(payload)
-                self.rx_peak = max(abs(v) for v in pcm) if pcm else 0
+                if pcm:
+                    self.rx_peak = max(self.rx_peak, max(abs(v) for v in pcm))
 
                 # Half duplex: a radio that is transmitting cannot receive, so
                 # playing the fragments that squeeze through while our mic is
@@ -812,237 +821,379 @@ def run_gui(app):
     canapka for a whole session. It also survives the radio being unplugged --
     the serial port is reopened automatically -- because on a pit wall nobody
     should have to notice a USB glitch and restart software.
+
+    Laid out by how fast it must be read: who is talking first, then telemetry,
+    then settings, and the counters for fault-finding small at the bottom.
     """
     import tkinter as tk
+    from tkinter import font as tkfont
     from tkinter import ttk
 
     root = tk.Tk()
-    root.title("Driver's Radio -- Base Station")
-    root.geometry("660x760")
-    root.configure(bg="#1e1e1e")
+    root.title("Driver's Radio")
 
-    FG, DIM, BG, PANEL = "#e0e0e0", "#808080", "#1e1e1e", "#262626"
+    # Small text is at least 7:1 against its background: the screen may stand in
+    # daylight. Colour never stands alone, the wording changes with it.
+    BG, CARD, FIELD, EDGE = "#0e1116", "#191e26", "#2a313c", "#3d4756"
+    FG, MUTED = "#f4f6f8", "#b4bdc9"
+    GREEN, AMBER, RED, ON_COLOUR = "#4ade80", "#ffbf3c", "#c62828", "#0e1116"
 
-    def label(parent, text, size=10, fg=FG, bg=BG, **kw):
-        return tk.Label(parent, text=text, bg=bg, fg=fg,
-                        font=("Consolas", size), **kw)
+    root.configure(bg=BG)
 
-    def section(title):
-        f = tk.Frame(root, bg=PANEL, padx=10, pady=8)
-        f.pack(fill="x", padx=10, pady=4)
-        label(f, title, 9, DIM, PANEL).pack(anchor="w")
+    have = set(tkfont.families(root))
+
+    def family(*names):
+        return next((n for n in names if n in have), names[-1])
+
+    SANS = family("Segoe UI", "Adwaita Sans", "Inter", "Noto Sans", "DejaVu Sans")
+    MONO = family("Cascadia Mono", "Consolas", "Adwaita Mono", "DejaVu Sans Mono",
+                  "Courier New")
+
+    def label(parent, text="", size=10, fg=FG, bold=False, mono=False, **kw):
+        for option, value in (("bg", parent["bg"]), ("padx", 0), ("bd", 0)):
+            kw.setdefault(option, value)
+        return tk.Label(parent, text=text, fg=fg, font=(
+            MONO if mono else SANS, size, "bold" if bold else "normal"), **kw)
+
+    def card(parent, title=None):
+        f = tk.Frame(parent, bg=CARD, padx=16, pady=12)
+        if title:
+            label(f, title, 11, bold=True).pack(anchor="w", pady=(0, 6))
         return f
 
-    # ================= connection =================
-    conn = section("LINK")
-    conn_lbl = label(conn, "searching for radio...", 11, "#ffb000", PANEL)
-    conn_lbl.pack(anchor="w", pady=(2, 0))
+    def count(n):
+        return f"{n:,}".replace(",", " ")
+
+    style = ttk.Style(root)
+    style.theme_use("clam")                # the only stock theme that takes colours
+    style.configure("TCombobox", fieldbackground=FIELD, background=FIELD,
+                    foreground=FG, arrowcolor=FG, bordercolor=EDGE,
+                    lightcolor=FIELD, darkcolor=FIELD, padding=5)
+    style.map("TCombobox", fieldbackground=[("readonly", FIELD)],
+              foreground=[("readonly", FG)], selectbackground=[("readonly", FIELD)],
+              selectforeground=[("readonly", FG)], background=[("active", EDGE)])
+    for option, value in (("background", FIELD), ("foreground", FG),
+                          ("selectBackground", EDGE), ("selectForeground", FG),
+                          ("font", (SANS, 10))):
+        root.option_add(f"*TCombobox*Listbox.{option}", value)
+
+    page = tk.Frame(root, bg=BG, padx=14, pady=12)
+    page.pack(fill="both", expand=True)
+
+    # ================= header =================
+    head = tk.Frame(page, bg=BG)
+    head.pack(fill="x")
+    label(head, "Driver's radio", 16, bold=True).pack(side="left")
+    conn_lbl = label(head, "● Looking for the radio", 11, AMBER)
+    conn_lbl.pack(side="right")
+
+    # Always there, so nothing below moves when a warning comes and goes.
+    warn_lbl = label(page, "", 11, ON_COLOUR, bold=True, anchor="w", padx=16, pady=6)
+    warn_lbl.pack(fill="x", pady=(8, 8))
 
     # ================= voice =================
-    voice = section("VOICE")
+    voice = tk.Frame(page, bg=BG)
+    voice.pack(fill="x")
+    voice.columnconfigure((0, 1), weight=1, uniform="voice")
 
-    mic_btn = tk.Button(voice, text="MIC CLOSED", font=("Consolas", 15, "bold"),
-                        width=20, height=2, bg="#3a3a3a", fg=FG,
-                        activebackground="#4a4a4a", relief="flat")
-    mic_btn.pack(pady=(4, 2))
-    label(voice, "click, or press SPACE", 8, DIM, PANEL).pack()
+    you = card(voice, "You")
+    you.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
+    driver = card(voice, "Driver")
+    driver.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
 
-    driver_lbl = label(voice, "DRIVER: silent", 12, DIM, PANEL)
-    driver_lbl.pack(pady=(8, 4))
+    def block(parent):
+        """Both big blocks get the same size, whatever is inside."""
+        f = tk.Frame(parent, bg=EDGE, height=round(root.winfo_fpixels("17m")))
+        f.pack_propagate(False)
+        f.pack(fill="x")
+        return f
 
-    meters = tk.Frame(voice, bg=PANEL)
-    meters.pack()
-    label(meters, "your mic ", 9, DIM, PANEL).grid(row=0, column=0, sticky="e")
-    mic_meter = tk.Canvas(meters, width=240, height=11, bg="#151515",
-                          highlightthickness=0)
-    mic_meter.grid(row=0, column=1, pady=1)
-    label(meters, "driver   ", 9, DIM, PANEL).grid(row=1, column=0, sticky="e")
-    rx_meter = tk.Canvas(meters, width=240, height=11, bg="#151515",
-                         highlightthickness=0)
-    rx_meter.grid(row=1, column=1, pady=1)
+    # takefocus=0: Space on a focused button would press it and also reach the
+    # window's own binding, switching the mic twice.
+    mic_btn = tk.Button(block(you), font=(SANS, 20, "bold"), width=12, relief="flat",
+                        bd=0, highlightthickness=0, takefocus=0, cursor="hand2")
+    mic_btn.pack(fill="both", expand=True)
+    driver_lbl = label(block(driver), "Silent", 20, MUTED, bold=True, width=12,
+                       bg=CARD)
+    driver_lbl.pack(fill="both", expand=True, padx=1, pady=1)    # a thin outline
 
-    gainf = tk.Frame(voice, bg=PANEL)
-    gainf.pack(pady=(6, 0))
-    label(gainf, "mic gain", 9, DIM, PANEL).pack(side="left", padx=(0, 6))
-    gain_val = label(gainf, "1.0x", 9, FG, PANEL)
+    mic_hint = label(you, "", 10, MUTED)
+    mic_hint.pack(anchor="w", pady=(6, 8))
+    driver_hint = label(driver, "", 10, MUTED)
+    driver_hint.pack(anchor="w", pady=(6, 8))
+
+    def meter(parent):
+        c = tk.Canvas(parent, width=100, height=12, bg=FIELD, highlightthickness=0)
+        c.pack(fill="x")
+        return c
+
+    mic_meter, rx_meter = meter(you), meter(driver)
+
+    gainf = tk.Frame(you, bg=CARD)
+    gainf.pack(fill="x", pady=(10, 0))
+    label(gainf, "Mic gain", 10, MUTED).pack(side="left", padx=(0, 10))
+    gain_val = label(gainf, "1.0x", 10, width=5, anchor="e")
+    gain_val.pack(side="right")
 
     def on_gain(v):
         app.station.mic_gain = float(v)
         gain_val.config(text=f"{float(v):.1f}x")
 
-    gain = tk.Scale(gainf, from_=1.0, to=20.0, resolution=0.5,
-                    orient="horizontal", length=190, showvalue=False,
-                    command=on_gain, bg=PANEL, fg=FG, troughcolor="#151515",
-                    highlightthickness=0, sliderrelief="flat")
-    gain.set(1.0)
-    gain.pack(side="left")
-    gain_val.pack(side="left", padx=(6, 0))
+    # Here bg is the handle; the trough covers the rest.
+    tk.Scale(gainf, from_=1.0, to=20.0, resolution=0.5, orient="horizontal",
+             showvalue=False, command=on_gain, bg=MUTED, activebackground=FG,
+             troughcolor=FIELD, bd=0, highlightthickness=0, sliderrelief="flat",
+             sliderlength=18, width=12, takefocus=0,
+             ).pack(side="left", fill="x", expand=True)
+
+    recf = tk.Frame(driver, bg=CARD)
+    recf.pack(anchor="w", pady=(10, 0))
+    rec_dot = label(recf, "", 10, "#ff6b6b")
+    rec_dot.pack(side="left", padx=(0, 6))
+    rec_lbl = label(recf, "", 10, MUTED)
+    rec_lbl.pack(side="left")
 
     # ================= telemetry =================
-    telem = section("TELEMETRY")
-    telem_lbl = label(telem, "no telemetry", 11, DIM, PANEL)
-    telem_lbl.pack(anchor="w", pady=(2, 0))
-    bus_lbl = label(telem, "", 9, DIM, PANEL, justify="left")
-    bus_lbl.pack(anchor="w")
-    pub_lbl = label(telem, "", 9, DIM, PANEL, justify="left")
-    pub_lbl.pack(anchor="w", pady=(2, 0))
+    telem = card(page)
+    telem.pack(fill="x", pady=(10, 0))
+    top = tk.Frame(telem, bg=CARD)
+    top.pack(fill="x")
+    label(top, "Telemetry", 11, bold=True).pack(side="left")
+    telem_lbl = label(top, "", 11, MUTED, bold=True)
+    telem_lbl.pack(side="right")
+
+    def figures(parent, names, size):
+        """A row of equal columns: value above, what it is below."""
+        row = tk.Frame(parent, bg=CARD)
+        row.pack(fill="x", pady=(6, 0))
+        out = []
+        for i, name in enumerate(names):
+            row.columnconfigure(i, weight=1, uniform="figures")
+            cell = tk.Frame(row, bg=CARD)
+            cell.grid(row=0, column=i, sticky="w")
+            value = label(cell, "–", size, bold=True)
+            value.pack(anchor="w")
+            label(cell, name, 10, MUTED).pack(anchor="w")
+            out.append(value)
+        return out
+
+    pkt_val, msg_val, rssi_val = figures(
+        telem, ("packets/s", "CAN messages/s", "signal, last packet"), 20)
+    bus_vals = figures(telem, [f"CAN{i} messages" for i in range(1, 5)], 12)
+    pub_lbl = label(telem, "", 10, MUTED, justify="left", wraplength=620)
+    pub_lbl.pack(anchor="w", pady=(8, 0))
 
     # ================= devices =================
-    devs = section("AUDIO DEVICES")
-    devgrid = tk.Frame(devs, bg=PANEL)
-    devgrid.pack(anchor="w", pady=(2, 0))
+    devs = card(page, "Sound")
+    devs.pack(fill="x", pady=(10, 0))
+    devgrid = tk.Frame(devs, bg=CARD)
+    devgrid.pack(fill="x")
+    devgrid.columnconfigure(1, weight=1)
+
+    notice = {"text": "", "until": 0.0}
+
+    def notify(text):
+        """Something the operator just did went wrong: show it for a while."""
+        notice.update(text=text, until=time.time() + 6.0)
+        show_warning()
 
     def add_selector(row, caption, kind, opener):
-        label(devgrid, caption, 9, DIM, PANEL).grid(row=row, column=0,
-                                                    sticky="e", padx=(0, 6))
-        entries = app.engine.devices(kind) if app.engine else []
-        names = ["(system default)"] + [n for _, n in entries]
-        box = ttk.Combobox(devgrid, values=names, width=50, state="readonly")
+        label(devgrid, caption, 10, MUTED).grid(row=row, column=0, sticky="w",
+                                                padx=(0, 12))
+        entries = app.engine.devices(kind)
+        names = ["System default"] + [n for _, n in entries]
+        box = ttk.Combobox(devgrid, values=names, state="readonly",
+                           font=(SANS, 10))
         box.current(0)
-        box.grid(row=row, column=1, pady=2)
+        box.grid(row=row, column=1, sticky="ew", pady=3)
 
         def on_pick(_e):
             sel = box.current()
             device = None if sel == 0 else entries[sel - 1][0]
+            box.selection_clear()
+            root.focus_set()               # Space goes back to the mic
             try:
                 opener(device)
-                warn_lbl.config(text="")
             except Exception as exc:
-                warn_lbl.config(text=f"could not open device: {exc}")
+                notify(f"Could not open the device: {exc}")
 
         box.bind("<<ComboboxSelected>>", on_pick)
 
-    # ================= status =================
-    stat = section("STATUS")
-    stats_lbl = label(stat, "waiting...", 9, DIM, PANEL, justify="left")
-    stats_lbl.pack(anchor="w")
-    radio_lbl = label(stat, "", 9, DIM, PANEL, justify="left")
-    radio_lbl.pack(anchor="w")
-    rec_lbl = label(stat, "", 9, DIM, PANEL)
-    rec_lbl.pack(anchor="w", pady=(4, 0))
-    warn_lbl = label(stat, "", 9, "#ffb000", PANEL)
-    warn_lbl.pack(anchor="w", pady=(2, 0))
-
     if app.engine is not None:
-        add_selector(0, "output", "output", app.engine.open_output)
-        add_selector(1, "input ", "input", app.engine.open_input)
+        add_selector(0, "Headphones", "output", app.engine.open_output)
+        add_selector(1, "Microphone", "input", app.engine.open_input)
+    else:
+        label(devgrid, "No sound device. Telemetry works without it.", 10,
+              MUTED).grid(row=0, column=0, sticky="w")
+
+    # ================= diagnostics =================
+    diag = tk.Frame(page, bg=BG, padx=16)
+    diag.pack(fill="x", pady=(10, 0))
+    label(diag, "Diagnostics", 10, MUTED, bold=True).pack(anchor="w")
+    diag_lbl = label(diag, "", 9, MUTED, mono=True, justify="left", anchor="nw",
+                     height=3)
+    diag_lbl.pack(anchor="w", pady=(2, 0))
 
     # ================= behaviour =================
-    def toggle(_event=None):
+    def show_mic():
+        st = app.station
+        if st.mic_open:
+            mic_btn.config(text="MIC OPEN", bg=RED, fg="#ffffff",
+                           activebackground="#b02020", activeforeground="#ffffff")
+            mic_hint.config(text="Click or press Space to stop", fg=FG)
+        else:
+            mic_btn.config(text="Mic closed", bg=FIELD, fg=FG,
+                           activebackground=EDGE, activeforeground=FG)
+            mic_hint.config(text="Click or press Space to talk", fg=MUTED)
+
+    def show_warning():
+        st = app.station
+        if notice["text"] and time.time() < notice["until"]:
+            text = notice["text"]
+        elif st.mic_open and st.driver_talking:
+            text = "Both mics are open: you can't hear the driver, packets get lost"
+        elif st.telem_bad:
+            text = f"{st.telem_bad} telemetry packets could not be read"
+        else:
+            text = ""
+        warn_lbl.config(text=text, bg=AMBER if text else BG)
+
+    def toggle(event=None):
+        # Space on a device list opens that list; it must not key the mic too.
+        if event is not None and isinstance(event.widget, ttk.Combobox):
+            return
         st = app.station
         if st.capture is None:
-            warn_lbl.config(text="no microphone open")
+            notify("No microphone open")
             return
         st.mic_open = not st.mic_open
-        mic_btn.config(text="MIC OPEN" if st.mic_open else "MIC CLOSED",
-                       bg="#c03030" if st.mic_open else "#3a3a3a")
+        show_mic()
+        show_warning()
 
     mic_btn.config(command=toggle)
     root.bind("<space>", toggle)
     root.bind("t", toggle)
+    show_mic()
+
+    root.update_idletasks()
+    width, height = root.winfo_reqwidth(), root.winfo_reqheight()
+    root.minsize(width, height)
+    root.geometry(f"{width * 6 // 5}x{height}")
     root.focus_force()
 
-    def draw_meter(canvas, peak):
-        canvas.delete("all")
-        if peak > 0:
-            db = 20 * math.log10(max(peak, 1) / 32768.0)
-            frac = max(0.0, min(1.0, (db + 60.0) / 60.0))
-        else:
-            frac = 0.0
-        w = int(240 * frac)
-        colour = "#40c040" if frac < 0.8 else ("#ffb000" if frac < 0.95 else "#ff3030")
-        if w > 0:
-            canvas.create_rectangle(0, 0, w, 11, fill=colour, width=0)
+    def draw_meter(canvas, peak, top):
+        """Bar = peak now, thin line = highest in the last second."""
+        def scale(v):
+            if v <= 0:
+                return 0.0
+            return max(0.0, min(1.0, 1.0 + 20 * math.log10(v / 32768.0) / 60.0))
 
-    state = {"last": time.time()}
+        canvas.delete("all")
+        width, height = canvas.winfo_width(), canvas.winfo_height()
+        frac = scale(peak)
+        w = int(width * frac)
+        colour = GREEN if frac < 0.8 else (AMBER if frac < 0.95 else "#ff5252")
+        if w > 0:
+            canvas.create_rectangle(0, 0, w, height, fill=colour, width=0)
+        x = int((width - 2) * scale(top))
+        if x > 0:
+            canvas.create_rectangle(x, 0, x + 2, height, fill=FG, width=0)
+
+    state = {"last": time.time(), "meters": 0.0}
+    held = {}                              # canvas -> (peak, when), for the marker
 
     def tick():
         app.poll()
         st = app.station
 
         now = time.time()
+
+        # Meters run faster than the text, or a finger snap falls between redraws.
+        if now - state["meters"] >= 0.05:
+            state["meters"] = now
+            for canvas, peak in ((mic_meter, st.mic_peak), (rx_meter, st.rx_peak)):
+                top, since = held.get(canvas, (0, 0.0))
+                if peak >= top or now - since > 1.0:
+                    top, since = held[canvas] = (peak, now)
+                draw_meter(canvas, peak, top)
+            st.mic_peak = 0
+            st.rx_peak = 0
+
         elapsed = now - state["last"]
         if elapsed >= 0.5:
             state["last"] = now
-            rates = st.take_stats(elapsed) if st else {}
+            rates = st.take_stats(elapsed)
 
             # -- connection --
             if app.connected:
-                conn_lbl.config(text=f"connected  {app.port}", fg="#40c040")
+                conn_lbl.config(text=f"● Connected   {app.port}", fg=GREEN)
             else:
-                conn_lbl.config(
-                    text=f"radio not found -- retrying ({app.retries})",
-                    fg="#ffb000")
+                conn_lbl.config(text=f"● Looking for the radio (try {app.retries})",
+                                fg=AMBER)
 
             # -- voice --
-            driver_lbl.config(
-                text="DRIVER: TALKING" if st.driver_talking else "DRIVER: silent",
-                fg="#40c040" if st.driver_talking else DIM)
+            if st.driver_talking:
+                driver_lbl.config(text="TALKING", bg=GREEN, fg=ON_COLOUR)
+            else:
+                driver_lbl.config(text="Silent", bg=CARD, fg=MUTED)
+            driver_hint.config(
+                text="Muted while your mic is open" if st.mic_open else "")
 
-            draw_meter(mic_meter, st.mic_peak)
-            draw_meter(rx_meter, st.rx_peak)
-            st.mic_peak = 0
-            st.rx_peak = 0
+            if st.conversation is not None:
+                mins, secs = divmod(int(st.conversation.duration), 60)
+                rec_dot.config(text="●")
+                rec_lbl.config(text=f"Recording {mins}:{secs:02d}")
 
             # -- telemetry --
             trate = rates.get("telem", 0.0) + rates.get("telem-crit", 0.0) \
                   + rates.get("telem-bulk", 0.0)
-            if st.telem_active:
-                rec_rate = st.telem_records - state.get("prev_rec", 0)
-                telem_lbl.config(
-                    text=f"ACTIVE   {trate:.0f} packet/s   "
-                         f"{rec_rate / elapsed:.0f} CAN frame/s",
-                    fg="#40c040")
-            else:
-                telem_lbl.config(text="no telemetry", fg=DIM)
+            rec_rate = (st.telem_records - state.get("prev_rec", 0)) / elapsed
             state["prev_rec"] = st.telem_records
-
-            bus_lbl.config(text="   ".join(
-                f"CAN{i+1} {v}" for i, v in enumerate(st.telem_per_bus)))
+            if st.telem_active:
+                telem_lbl.config(text="● Receiving", fg=GREEN)
+            elif st.telem_last_time:
+                telem_lbl.config(
+                    text=f"● Stopped {now - st.telem_last_time:.0f} s ago", fg=AMBER)
+            else:
+                telem_lbl.config(text="● None yet", fg=MUTED)
+            pkt_val.config(text=f"{trate:.0f}")
+            msg_val.config(text=f"{rec_rate:.0f}")
+            for value, n in zip(bus_vals, st.telem_per_bus):
+                value.config(text=count(n))
 
             if st.republisher is None or not st.republisher.available:
                 why = st.republisher.error if st.republisher else "disabled"
-                pub_lbl.config(text=f"CAN republish off ({why})", fg=DIM)
+                pub_lbl.config(text=f"Not sent to canapka: {why}", fg=AMBER)
             elif st.telem_published == 0 and st.republisher.error:
                 # Importing python-can succeeded but publishing is failing.
                 # Show the reason: the usual cause is the udp_multicast backend
                 # refusing to open a socket, and hiding that behind a bare "0"
                 # makes it look like nothing is being attempted.
-                pub_lbl.config(text=f"republish FAILING: {st.republisher.error}",
-                               fg="#ff6060")
+                pub_lbl.config(
+                    text=f"Sending to canapka fails: {st.republisher.error}", fg=AMBER)
             else:
                 pub_lbl.config(
-                    text=f"republished {st.telem_published} to "
-                         f"{CanRepublisher.GROUPS[0]}-"
+                    text=f"Sent to canapka: {count(st.telem_published)}   "
+                         f"({CanRepublisher.GROUPS[0]}-"
                          f"{CanRepublisher.GROUPS[-1].rsplit('.', 1)[-1]}"
-                         f":{CanRepublisher.PORT}",
-                    fg=DIM)
+                         f":{CanRepublisher.PORT})", fg=MUTED)
 
-            # -- status --
-            line = (f"audio {rates.get('audio', 0):5.0f}/s   "
+            # -- diagnostics --
+            line = (f"audio {rates.get('audio', 0):3.0f}/s   "
                     f"gaps {st.seq_gaps}   usb-crc {st.parser.crc_errors}   "
                     f"resync {st.parser.resyncs}")
             if st.play is not None:
                 line += f"   under {st.play.underruns}"
-            stats_lbl.config(text=line)
-
             if st.link_stats:
                 rssi, rx, crce, backp, armed = st.link_stats
-                radio_lbl.config(text=f"radio   rssi {rssi} dBm   rx {rx}   "
-                                      f"crc {crce}   backp {backp}   armed {armed}")
-
+                rssi_val.config(text=f"{rssi} dBm".replace("-", "−"))
+                line += (f"\nradio rx {rx}   crc {crce}   backp {backp}   "
+                         f"armed {armed}")
             if st.conversation is not None:
-                mins, secs = divmod(int(st.conversation.duration), 60)
-                rec_lbl.config(
-                    text=f"REC  {os.path.basename(st.conversation.path)}   "
-                         f"{mins}:{secs:02d}", fg="#c04040")
+                line += f"\n{os.path.basename(st.conversation.path)}"
+            diag_lbl.config(text=line)
 
-            if st.mic_open and st.driver_talking:
-                warn_lbl.config(text="BOTH TRANSMITTING -- driver muted, packets lost")
-            elif st.telem_bad:
-                warn_lbl.config(text=f"{st.telem_bad} telemetry payloads failed to decode")
-            else:
-                warn_lbl.config(text="")
+            show_warning()
 
         root.after(5, tick)
 

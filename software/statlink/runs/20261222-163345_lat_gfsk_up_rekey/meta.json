@@ -1,0 +1,18 @@
+{
+ "tag": "lat_gfsk_up_rekey",
+ "started": "2026-12-22T16:33:45",
+ "duration_s": 60.0,
+ "source": "alsa_input.usb-DCMT_Technology_USB_Condenser_Microphone_214b206000000178-00.mono-fallback",
+ "default_sink": "alsa_output.pci-0000_31_00.4.analog-stereo",
+ "note": "as up2, driver PTT re-keyed about every 2 snaps, app mic closed; ALC1220 at 100 %, headphone cup on PC mic; driver mic 20-30 cm away; antennas ~0.8 m apart",
+ "argv": [
+  "latency.py",
+  "record",
+  "--tag",
+  "lat_gfsk_up_rekey",
+  "--duration",
+  "60",
+  "--note",
+  "as up2, driver PTT re-keyed about every 2 snaps, app mic closed; ALC1220 at 100 %, headphone cup on PC mic; driver mic 20-30 cm away; antennas ~0.8 m apart"
+ ]
+}

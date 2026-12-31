@@ -1,0 +1,10 @@
+date: 2026-12-29, 15:26. RS-485 at 1 Mbaud with the sim's I-cache on (roadmap 4d). WORKS.
+firmware: master 4a34e937 RelWithDebInfo RADIO_PHY=1 RS485_BENCH_BAUD=1000000; slave believed bf1a02e2 FLRC
+  (not read back)
+sim: BB_DIFF_BAUD=1000000 plus SCB_EnableICache in BbDiff_Init, flashed from the working tree before the commit
+  (flash verified; committed right after as "enable instruction cache", rebuilt binary identical)
+RS-485: PD4/PD5 bit-banged, leads refitted before the run. TX power setting -18. Telemetry only, no PTT
+before the run, master BRR stepped over SWD: 16 syncs per 1 KB (clean) at 940k, 960k, 980k, 1M and 1.02M
+since-boot counters: resyncs, bad_crc, noise and framing are left over from the failed tries and the speed
+  scans (no reboot in between). In the steady window they are all +0
+distance and antenna orientation: not recorded. Slave run with the same timestamp logged by usb_rssi.py
